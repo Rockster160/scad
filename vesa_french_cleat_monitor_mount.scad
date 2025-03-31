@@ -1,13 +1,17 @@
+// for desired width:
+// width=115;
+// padding=(width-spacing-m12_hd)/2;
+
 /* [Specs] */
 // Distance between bolt holes
-spacing = 70;
+spacing = 100; // 100
 // Thickness of the plate (Not recommended to change)
-thickness = 5;
+thickness = 7; // 5
 // Distance from outer edge to the bolts (Not recommended to change)
-padding = 3;
+padding = 3.5; // 3
 // Bore offset (non-standard) - if you need to change the origin of where the bores are drilled
-// offset = 0;
-offset = -2; // Weird unstandard mount has distance of 70 /between/ bores with a width of 5 instead of being 100 between center points.
+offset = 0; // 0
+// offset = -2; // Weird unstandard mount has distance of 70 /between/ bores with a width of 5 instead of being 100 between center points.
 
 /* Cleat */
 // The width of the cleat. 12.7mm is 1/2" which is the standard size.
@@ -18,9 +22,20 @@ m12_l = 12;
 m12_hd = 8;
 m12_hl= 3;
 m12_sd = 4.5;
-m12_offset = padding + m12_hd;
+m12_offset = padding + m12_hd/2;
 plate_size = spacing + m12_offset*2;
 cleat_width = spacing - m12_l;
+
+// Validation
+vline = 1;
+% translate([m12_offset-vline/2, m12_offset-vline/2, thickness]) union() {
+  cube([spacing, vline, vline]);
+  cube([vline, spacing, vline]);
+  translate([0, spacing, 0]) cube([spacing, vline, vline]);
+  translate([spacing, 0, 0]) cube([vline, spacing, vline]);
+}
+
+% translate([0, -vline, 0]) cube([115, vline, vline]);
 
 // model countersunk screw for 3d printing
 // useful for creating attachment bores
@@ -58,7 +73,7 @@ module plate() {
 
     for (i=[m12_offset+offset, plate_size - m12_offset - offset]) {
       for (j=[m12_offset+offset, plate_size - m12_offset - offset]) {
-        translate([i, j, 0])
+        translate([i, j, 0.01])
          # bolt();
       }
     }

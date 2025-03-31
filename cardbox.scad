@@ -73,11 +73,11 @@ module lid() {
     }
   }
 
-  translate([outerwall*2, (outerwall/2)-tol, cut-clip_offset])
+  translate([outerwall*2, (outerwall/2)-tol2, cut-clip_offset])
   rotate([180, 0, 0])
   clip(box_w-(outerwall*4));
 
-  translate([outerwall*2, (outerwall/2)-tol + box_d-outerwall+tol2, cut-clip_offset])
+  translate([outerwall*2, (outerwall/2) + box_d-outerwall+tol2, cut-clip_offset])
   clip(box_w-(outerwall*4));
 }
 

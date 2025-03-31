@@ -368,14 +368,14 @@ module plat_back() {
 // translate([0, 0, -fridge_w])
 // # cube([fridge_d, fridge_h, fridge_w]);
 
-// fls();
-// bls();
-// frs();
-// brs();
+fls();
+bls();
+frs();
+brs();
 
 translate([wall/2, wall+wall, 0]) {
-  // platforms();
-  // plat_top();
+  platforms();
+  plat_top();
   plat_front();
-  // plat_back();
+  plat_back();
 }
