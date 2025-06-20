@@ -9,7 +9,7 @@ od = in_to_mm(0.5);
 id = 5;
 plate = 0;
 depth = in_to_mm(2);
-wall = wall_size("paper");
+wall = wall_size("thin");
 
 offset = id/2 + wall/2;
 

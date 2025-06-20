@@ -8,7 +8,7 @@ size_in_inches = [
   1,
 ];
 
-wall = wall_size("paper");
+wall = wall_size("thin");
 
 w = in_to_mm(size_in_inches[0]);
 d = in_to_mm(size_in_inches[1]);

@@ -13,7 +13,7 @@ presentation_angle = 70;
 bump_h = 27; // 25 normally
 foot_angle = 15;
 wall_height = 65;
-platform_width = 25; // 20 normally
+platform_width = 22; // 20 normally - 25 for phone with wallet (17.5mm)
 depth = 50;
 wall = 1;
 

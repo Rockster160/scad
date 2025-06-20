@@ -6,7 +6,7 @@ include <support/funcs.scad>
 include <outemu_btn.scad>
 
 $fn = $preview ? 30 : 100;
-wall = wall_size("paper");
+wall = wall_size("thin");
 
 btn_size = dist([outemu_w, outemu_w, outemu_over_base]) + 2.5;
 

@@ -1,18 +1,20 @@
+// TODO
+// √ Widen clip (2mm?)
+// √ Widen electric razor (2mm?)
+
 use <support/arc_rad_from_wh.scad>
 use <support/in_to_mm.scad>
 
 width = in_to_mm(7.5625);
 depth = 31;
-
 outer_rad = arc_rad_from_wh(width, depth);
 
 wall = 5;
 rerr = 0.01;
 rerr2 = rerr*2;
-inner_width = 4.5;
+inner_width = 6.5;
 full_width = 150;
 clip_height = 20;
-
 
 function point_on_semi_circle_x(y_coord, radius) = sqrt(radius^2 - y_coord^2);
 function angle_on_semi_circle(y_coord, radius) = acos(y_coord / radius);
@@ -75,7 +77,7 @@ module old_electric_razor() {
   razor_width = 37.5;
   razor_depth = 30;
   razor_height = clip_height;
-  razor_walls = 3;
+  razor_walls = 5;
 
   razor_outer_width = razor_width + razor_walls*2;
 
@@ -91,6 +93,33 @@ module old_electric_razor() {
       translate([-rerr-0.5, tooth, -razor_height+6]) {
         cube([razor_outer_width+1, razor_depth - tooth*2, razor_height]);
       }
+    }
+  }
+}
+
+module new_manual_razor() {
+  width = 15.5;
+  depth = 20;
+  walls = 4;
+  height = clip_height;
+
+  outer_width = width + walls*2;
+
+  translate([-outer_width/2, -2, 0]) {
+    difference() {
+      cube([outer_width, depth, height]);
+
+      translate([walls, 1, -0.5]) {
+        cube([width, depth, height+1]);
+      }
+
+      translate([-0.5, depth/2, 0])
+      rotate([0, 90, 0])
+      cylinder(r=width/2, h=outer_width+1);
+
+      translate([-0.5, walls-2, height])
+      rotate([-40, 0, 0])
+      cube([outer_width+1, depth*2, height]);
     }
   }
 }
@@ -164,15 +193,27 @@ module full() {
     total = distances*3;
     start = -total/2 - distances/2;
 
-    place_on_circle(start + (distances*1))
+    place_on_circle(start + (distances*0.7))
     old_electric_razor();
 
-    place_on_circle(start + (distances*2.1))
-    new_electric_razor();
+    // % place_on_circle(start + (distances*1.9)) cube([40, 20, 20], center=true);
+    place_on_circle(start + (distances*1.9))
+    new_manual_razor();
 
-    place_on_circle(start + (distances*3))
-    manual_razor();
+    // % place_on_circle(start + (distances*3.2)) cube([40, 20, 20], center=true);
+    place_on_circle(start + (distances*3.2))
+    new_manual_razor();
+
+    // place_on_circle(start + (distances*3.2))
+    // new_electric_razor();
+
+    // place_on_circle(start + (distances*3))
+    // manual_razor();
   }
 }
 
+// % translate([-30, 0, 0]) cube([20, 20, 20]);
 full();
+// translate([-80, 0, 0])
+// new_electric_razor();
+// new_manual_razor();

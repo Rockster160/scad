@@ -14,7 +14,8 @@ tolerances = [
 function tolerance(key) = tolerances[search([key], tolerances)[0]][1];
 
 wall_sizes = [
-  ["paper",    1],
+  ["paper",  0.4],
+  ["thin",     1],
   ["flimsy",   2],
   ["weak",     3],
   ["strong",   4],
