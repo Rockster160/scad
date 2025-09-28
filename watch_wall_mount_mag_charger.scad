@@ -58,10 +58,10 @@ module mounted_bracket(width, height, display_angle) {
 }
 
 
-mirror([0, 0, 1])
+// mirror([0, 0, 1])
 
 // Watch
-// mounted_bracket(50, 50, 20);
+mounted_bracket(50, 50, 20);
 
 // AirPods
-mounted_bracket(60, 50, 30);
+// mounted_bracket(60, 50, 30);

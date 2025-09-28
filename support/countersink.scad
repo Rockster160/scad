@@ -28,6 +28,27 @@ module gold_countersink(hd=8.5, hl=4.75, sd=4.25, sl=64.75, d=0, t=0.3, $fn=60) 
   countersink(hd, hl, sd, sl, d, t, $fn);
 }
 
+// 1 l=50.8, w=2.41
+//
+module nail_countersink(size=1, tol=0.35, $fn=60) {
+  sizes = [
+    [], // Empty at 0 index
+    [49.7, 2.41, 5.87], // 1: 2"
+    [37.32, 1.83, 4.5],  // 2: 1 1/2"
+    [30.48, 1.65, 3.65], // 3: 1 1/5"
+    [24.93, 1.63, 3.43], // 4: 1"
+    [25.09, 1.5, 2.25], // 5: 1" (brad nail head)
+    [19.95, 1.25, 2.6], // 6: 3/4"
+  ];
+  l = sizes[size][0];
+  w = sizes[size][1] + tol;
+  head = sizes[size][2] + tol;
+  cylinder(r=w/2, h=l);
+
+  translate([0, 0, -9])
+    cylinder(r=head/2, h=10);
+}
+
 // countersink(8, 3.5, 3.75, 31.5);
 
 // Black 1 1/4 - 8,   3.5,  3.75,  31.5

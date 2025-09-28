@@ -2,21 +2,53 @@ include <support/vars.scad>
 include <support/in_to_mm.scad>
 include <support/roundedcube.scad>
 
-size_in_inches = [
-  5,
-  2,
-  1,
-];
-
 wall = wall_size("thin");
 
-w = in_to_mm(size_in_inches[0]);
-d = in_to_mm(size_in_inches[1]);
-h = in_to_mm(size_in_inches[2]);
+doround=false;
 
-difference() {
-  roundedcube([w + wall*2, d + wall*2, h + wall - rerr], radius=2);
+module outer_box(w, d, h) {
+  difference() {
+    roundedcube([w, d, h], radius=2, doround=doround);
 
-  translate([wall, wall, wall])
-  roundedcube([w, d, h+5], radius=2);
+    translate([wall, wall, wall])
+    roundedcube([w - wall*2, d - wall*2, h+5], radius=2, doround=doround);
+  }
 }
+
+module inner_box(w_mm, d_mm, h_mm) {
+  outer_box(w_mm + wall*2, d_mm + wall*2, h_mm + wall);
+}
+
+module inner_box_in_inches(w_in, d_in, h_in) {
+  w = in_to_mm(w_in) + wall*2;
+  d = in_to_mm(d_in) + wall*2;
+  h = in_to_mm(h_in) + wall;
+
+  outer_box(w, d, h);
+}
+
+module outer_box_in_inches(w_in, d_in, h_in) {
+  w = in_to_mm(w_in);
+  d = in_to_mm(d_in);
+  h = in_to_mm(h_in);
+
+  outer_box(w, d, h);
+}
+
+// Add 1.5mm for cards!
+
+// inner_box_in_inches(5, 2, 1);
+// inner_box(45, 68, 30); // Spirits of the Forest
+// inner_box(65, 90, 12); // Little Epic Big Cards
+// inner_box(43, 65, 12); // Little Epic Small Cards
+// inner_box(88, 176, 15); // Popcorn Flavors
+// echo(str("width = ", tray_width));
+// echo(str("length = ", in_to_mm(6)));
+tray_width = in_to_mm(8 + 7/8); // 225
+tray_length = 150; // 6in
+segment = 75 - 0.5;
+
+tray_height = 30;
+// segment = (tray_length/4) - 0.5;
+outer_box(segment, segment, tray_height/2); // Game boxes
+// # square([tray_width, tray_length]);

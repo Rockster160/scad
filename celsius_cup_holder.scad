@@ -18,8 +18,8 @@ tesla_bottom_dia = 77;
 tesla_depth = 69;
 tesla = [tesla_top_dia, tesla_bottom_dia, tesla_depth];
 
-chelsea_top_dia = 95; // + 15
-chelsea_bottom_dia = 72; // + 7
+chelsea_top_dia = 95;
+chelsea_bottom_dia = 72;
 chelsea_depth = 80; // 110 for tall one
 chelsea = [chelsea_top_dia, chelsea_bottom_dia, chelsea_depth];
 
@@ -32,7 +32,7 @@ can_tol = 1;
 // cupholder(tesla[0], tesla[1], tesla[2], v8_can, can_tol);
 
 // Celsius Chelsea
-cupholder(chelsea[0], chelsea[1], chelsea[2], celsius_can, can_tol);
+// cupholder(chelsea[0], chelsea[1], chelsea[2], celsius_can, can_tol);
 
 // V8 Chelsea
 // cupholder(chelsea[0], chelsea[1], chelsea[2], v8_can, can_tol);
