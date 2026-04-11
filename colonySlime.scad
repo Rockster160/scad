@@ -4,6 +4,8 @@
 
 /* ============ PARAMETERS ============ */
 
+width = 10;
+
 radius = 20;        // original sphere radius
 squish = 8;         // mm of height lost to gravity sag (try 1–10)
 
@@ -133,6 +135,8 @@ module slime(r=20, sq=8, size=1, z_frac=0.52,
     }
 }
 
+rotate([0, 0, 180])
+scale((width / (radius * 2)))
 slime(radius, squish, face_size, face_z_frac,
       eye_scale, eye_spacing_scale, eye_z_offset, eye_recess,
       mouth_scale, mouth_z_offset, mouth_curve, mouth_width, mouth_recess);
