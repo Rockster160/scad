@@ -12,7 +12,7 @@ outer_rad = arc_rad_from_wh(width, depth);
 wall = 5;
 rerr = 0.01;
 rerr2 = rerr*2;
-inner_width = 6.5;
+inner_width = 6.2;
 full_width = 150;
 clip_height = 20;
 
