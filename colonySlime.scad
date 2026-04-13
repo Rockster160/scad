@@ -270,7 +270,7 @@ module slime_king() {
 
 /* ============ SCENE ============ */
 
-// slime_droplet();
+slime_droplet();
 // slime_big();
-slime_queen();
+// slime_queen();
 // slime_king();
