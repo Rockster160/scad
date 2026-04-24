@@ -58,13 +58,13 @@ module clip(clip_width, depth, bezel, wall) {
 
     translate([0, clip_width/2, 0])
     rotate([90, 0, 0])
-    linear_extrude(h=clip_width)
+    linear_extrude(clip_width)
     polygon(polyRound(points));
 
     translate([2, 0, 0])
     rotate([0, -10, 0])
     translate([clip_base/2, 0, -rerr])
-    nail_countersink(4, 0.4);
+    nail_countersink(4, 0.4); // Pin/Small nail sized
   }
 }
 
