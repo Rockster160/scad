@@ -11,7 +11,7 @@ h = 23 + 8 - 4; // 27mm = Base is 23, top is 8, overlap by 4.
 // # cube([w, l, h]);
 
 // Wall parameters
-wall_base = 15.0;  // total spread at bottom (mm)
+wall_base = 8.0;  // total spread at bottom (mm)
 wall_top  = 1.0;   // total spread at top (mm)
 wall_t    = 1.0;   // shell thickness (mm)
 
