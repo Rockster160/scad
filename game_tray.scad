@@ -4,7 +4,7 @@ include <support/vars.scad>
 
 desired_width = in_to_mm(3);
 height = in_to_mm(0.75);
-wall = wall_size("thin");
+wall = wall_size("paper") * 2; // wall_size("thin");
 corner_radius = 8;
 top_width = desired_width + 13;
 
@@ -20,11 +20,11 @@ scale_to(starting_width, desired_width, [1, 1, 1]) tray(
   wall_t = wall,     // wall thickness
   body_fillet = corner_radius, // body corner radius
   sp_width = 30,       // spout width at base (unrotated)
-  sp_depth = 50,      // spout height at base (unrotated)
+  sp_depth = 32,      // spout height at base (unrotated)
   sp_fillet = corner_radius, // spout corner radius (set 0 for sharp)
   rect_scale = ratio(desired_width, top_width),   // body top/base scale
-  sp_scale = 1.3,     // spout top/base scale
-  sp_inset = 17,        // pulls spout toward body along the 45° diagonal
+  sp_scale = ratio(desired_width, top_width),     // spout top/base scale
+  sp_inset = 8,        // pulls spout toward body along the 45° diagonal
   $fn = 64
 );
 

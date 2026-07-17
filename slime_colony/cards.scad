@@ -10,6 +10,8 @@ tol     = 0.6;
 // Lid skirt clearance over the tray exterior. Drop to 0.25 on a tuned
 // printer if the lid feels loose.
 lid_tol = 0.4;
+// Finger notch semicircle radius.
+dip_r     = 8;   // half-width of the floor bite
 
 /* ============ COMPONENT DIMENSIONS ============ */
 // Hard-coded measurements — do not change. To loosen fit, raise `tol`.
@@ -68,6 +70,22 @@ module finger_notch_y(x, dir) {
       }
 }
 
+// Small floor bite directly under a ±Y wall notch — lets a fingertip
+// slip below the flat card stack so the bottom card comes up with
+// the rest. dir = +1 for +Y wall, -1 for -Y wall.
+module finger_dip_y(x, dir) {
+  y_edge  = (dir > 0) ? outer_l + 0.1 : -0.1;
+  y_inner = (dir > 0) ? outer_l - wall : wall;
+  translate([0, 0, -0.1])
+    linear_extrude(height = floor_t + 0.2)
+      hull() {
+        translate([x - dip_r, min(y_edge, y_inner)])
+          square([2 * dip_r, abs(y_edge - y_inner)]);
+        translate([x, y_inner])
+          circle(r = dip_r, $fn = 32);
+      }
+}
+
 /* ============ PARTS ============ */
 
 module cards_tray() {
@@ -82,11 +100,15 @@ module cards_tray() {
         cube([well_w, well_l, well_h + 0.1]);
     }
 
-    // Finger notch over the center of each well, both long edges.
+    // Wall notch over the center of each well on both long edges,
+    // plus a tiny floor dip at the base of each opening so a finger
+    // can slip under the flat stack.
     for (i = [0 : 1]) {
       cx = wall + i * (well_w + divider) + well_w / 2;
       finger_notch_y(cx, +1);
       finger_notch_y(cx, -1);
+      finger_dip_y(cx, +1);
+      finger_dip_y(cx, -1);
     }
   }
 }

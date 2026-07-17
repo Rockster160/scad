@@ -6,6 +6,7 @@ wall = wall_size("thin");
 
 doround=!$preview;
 // doround=false;
+// doround=true;
 
 module outer_box(w, d, h) {
   difference() {

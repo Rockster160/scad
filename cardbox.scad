@@ -5,10 +5,11 @@ include <support/in_to_mm.scad>
 include <support/vars.scad>
 
 
-doround = !$preview;
+// doround = !$preview;
+doround = true;
 rounded = 2;
 
-innerwall = wall_size("flimsy");
+innerwall = wall_size("thin");
 outerwall = innerwall*1.5;
 
 tol = tolerance("friction");
@@ -88,13 +89,13 @@ box();
 translate([0, box_d+5, 0])
   lid();
 
-translate([box_w/2, rerr, (box_h-cut)/2])
-rotate([90, 0, 0])
-scale([4, 4, 1]) {
-  linear_extrude(2)
-  skull();
+// translate([box_w/2, rerr, (box_h-cut)/2])
+// rotate([90, 0, 0])
+// scale([4, 4, 1]) {
+//   linear_extrude(2)
+//   skull();
 
-  translate([0, 0, -box_d-2+rerr])
-  linear_extrude(2)
-  skull();
-}
+//   translate([0, 0, -box_d-2+rerr])
+//   linear_extrude(2)
+//   skull();
+// }
