@@ -2,8 +2,8 @@ include <support/scale_to.scad>
 include <support/in_to_mm.scad>
 include <support/vars.scad>
 
-desired_width = in_to_mm(3);
-height = in_to_mm(0.75);
+desired_width = in_to_mm(2.5);
+height = in_to_mm(0.65);
 wall = wall_size("paper") * 2; // wall_size("thin");
 corner_radius = 8;
 top_width = desired_width + 13;
@@ -19,18 +19,17 @@ scale_to(starting_width, desired_width, [1, 1, 1]) tray(
   base_t = wall,     // floor thickness
   wall_t = wall,     // wall thickness
   body_fillet = corner_radius, // body corner radius
-  sp_width = 30,       // spout width at base (unrotated)
-  sp_depth = 32,      // spout height at base (unrotated)
+  sp_width = 25,       // spout width at base (unrotated)
+  sp_depth = 40,       // spout depth at base (longer to match reference)
   sp_fillet = corner_radius, // spout corner radius (set 0 for sharp)
   rect_scale = ratio(desired_width, top_width),   // body top/base scale
-  sp_scale = ratio(desired_width, top_width),     // spout top/base scale
-  sp_inset = 8,        // pulls spout toward body along the 45° diagonal
+  sp_inset = 12,        // pulls spout toward body along the 45° diagonal
   $fn = 64
 );
 
 module tray(base_x, base_y, wall_h, base_t, wall_t,
             body_fillet, sp_width, sp_depth, sp_fillet,
-            rect_scale, sp_scale, sp_inset) {
+            rect_scale, sp_inset) {
 
   // Body (rounded rectangle)
   module body_outer_2d(w, d, r) {
@@ -56,54 +55,87 @@ module tray(base_x, base_y, wall_h, base_t, wall_t,
 
   //   translate([wx + cx - u, -dy + cy + u]) rotate(45) children();
   // }
-  module spout_anchor(w, d, r, sw, sd, inset) {
-  wx = w/2 - r;
-  dy = d/2 - r;
-
-  // vector along 45° (normalized)
-  ux = 1/sqrt(2);
-  uy = -1/sqrt(2);
-
-  // place the *center* of the spout along that ray
-  translate([wx - inset*ux, -dy - inset*uy]) rotate(45)
-    children();
-}
-
-  // Spout (rounded square at 45°)
-  module spout_outer_2d(w, d, r, sw, sd, fr, inset) {
-    // shrink pre-offset so outside size stays near s when fr>0
+  // Spout footprint at an explicit anchor position and size. Rotated 45°
+  // so the spout points diagonally out from the body corner.
+  module spout_slice_2d(anchor_pos, sw, sd, fr, inset) {
     pre_w = max(0.01, sw - 2*fr);
     pre_h = max(0.01, sd - 2*fr);
-  spout_anchor(w, d, r, sw, sd, inset)
+    ux = 1/sqrt(2);
+    uy = -1/sqrt(2);
+    translate([anchor_pos - inset*ux, -anchor_pos - inset*uy]) rotate(45)
       offset(r = fr) square([pre_w, pre_h], center = true);
   }
-  module spout_inner_2d(w, d, r, sw, sd, fr, inset, t) {
-    offset(delta = -t) spout_outer_2d(w, d, r, sw, sd, fr, inset);
+
+  // Geometry constants.
+  h_full = wall_h + base_t;
+
+  // Body corner anchor: center of the fillet arc at the +X/-Y corner. The
+  // spout attaches here. Scales with the body extrude at the top.
+  sp_pos_base = base_x/2 - body_fillet;
+  sp_pos_top  = sp_pos_base * rect_scale;
+
+  // Spout size at the top: grow width and depth by the SAME absolute amount
+  // that the body walls move outward over h_full. That gives the spout's
+  // NE/SW side walls the same slope as the body walls — so a stacked tray
+  // seats with full-surface contact on both the body walls AND the spout
+  // side walls at the same nesting depth, instead of catching at the join.
+  outer_growth = base_x * (rect_scale - 1);
+  sp_width_top = sp_width + outer_growth;
+  sp_depth_top = sp_depth + outer_growth;
+
+  // Inner-cavity scale so body's inner walls run parallel to outer walls.
+  // Outer extrude spans h_full; inner extrude spans wall_h. Match slopes.
+  outer_body_slope = base_x * (rect_scale - 1) / h_full;
+  inner_body_base  = base_x - 2*wall_t;
+  inner_rect_scale = (inner_body_base + outer_body_slope * wall_h) / inner_body_base;
+
+  // Outer spout: hull between the base slice at body corner (unscaled) and
+  // the top slice at body corner (scaled position, absolute-growth size).
+  module outer_spout_3d() {
+    hull() {
+      linear_extrude(0.01)
+        spout_slice_2d(sp_pos_base, sp_width, sp_depth, sp_fillet, sp_inset);
+      translate([0, 0, h_full - 0.01]) linear_extrude(0.01)
+        spout_slice_2d(sp_pos_top, sp_width_top, sp_depth_top, sp_fillet, sp_inset);
+    }
+  }
+
+  // Inner spout cavity: same construction, both slices offset(-wall_t)
+  // inward. Top slice sits just above the outer shell's top so the spout
+  // is open (no cap), mirroring how the body cavity extends past h_full.
+  module inner_spout_3d() {
+    translate([0, 0, base_t + 0.1]) hull() {
+      linear_extrude(0.01)
+        offset(delta = -wall_t)
+          spout_slice_2d(sp_pos_base, sp_width, sp_depth, sp_fillet, sp_inset);
+      translate([0, 0, h_full - base_t]) linear_extrude(0.01)
+        offset(delta = -wall_t)
+          spout_slice_2d(sp_pos_top, sp_width_top, sp_depth_top, sp_fillet, sp_inset);
+    }
   }
 
   // Outer shell
   module outer_shell() {
     union() {
-      linear_extrude(height = wall_h + base_t, scale = rect_scale)
+      linear_extrude(height = h_full, scale = rect_scale)
         body_outer_2d(base_x, base_y, body_fillet);
-      linear_extrude(height = wall_h + base_t, scale = sp_scale)
-        spout_outer_2d(base_x, base_y, body_fillet, sp_width, sp_depth, sp_fillet, sp_inset);
+      outer_spout_3d();
       // flat base
       linear_extrude(height = base_t)
         union() {
           body_outer_2d(base_x, base_y, body_fillet);
-          spout_outer_2d(base_x, base_y, body_fillet, sp_width, sp_depth, sp_fillet, sp_inset);
+          spout_slice_2d(sp_pos_base, sp_width, sp_depth, sp_fillet, sp_inset);
         }
     }
   }
 
   // Inner cavity
   module inner_cavity() {
-    translate([0, 0, base_t+0.1]) union() {
-      linear_extrude(height = wall_h, scale = rect_scale)
-        body_inner_2d(base_x, base_y, body_fillet, wall_t);
-      linear_extrude(height = wall_h, scale = sp_scale)
-        spout_inner_2d(base_x, base_y, body_fillet, sp_width, sp_depth, sp_fillet, sp_inset, wall_t);
+    union() {
+      translate([0, 0, base_t + 0.1])
+        linear_extrude(height = wall_h, scale = inner_rect_scale)
+          body_inner_2d(base_x, base_y, body_fillet, wall_t);
+      inner_spout_3d();
     }
   }
 

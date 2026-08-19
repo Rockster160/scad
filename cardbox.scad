@@ -15,8 +15,10 @@ outerwall = innerwall*1.5;
 tol = tolerance("friction");
 tol2 = tol*2;
 
+// 1 card = ~0.34mm thick
+
+deck_d = 17.5; // Standard deck of 52 cards
 deck_w = 66;
-deck_d = 17.5;
 deck_h = 90;
 
 spacing = 2;
