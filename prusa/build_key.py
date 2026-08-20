@@ -2,6 +2,7 @@
 """Render, slice and splice a keycap in one command.
 
     ./prusa/build_key.py esc                    # key name from the keys table
+    ./prusa/build_key.py terminal calendar      # several on one plate
 
     ./prusa/build_key.py esc --brim-width 4      # extra flags go to both slices
 
@@ -28,15 +29,23 @@ def run(cmd, **kw):
     return r
 
 
-def scad(key, part, out):
-    r = run([OPENSCAD, "-D", f'key="{key}"', "-D", f'part="{part}"', "-o", out, SCAD])
-    return r.stderr
+def scad(keys, part, out):
+    """One key renders `part`; several render the plate equivalent."""
+    d = ([f'key="{keys[0]}"'] if len(keys) == 1
+         else ['plate_keys=[' + ",".join(f'"{k}"' for k in keys) + "]"])
+    args = []
+    for expr in d + [f'part="{part}"']:
+        args += ["-D", expr]
+    return run([OPENSCAD] + args + ["-o", out, SCAD]).stderr
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("key", help='key name from the `keys` table in ' + os.path.basename(SCAD))
+    ap.add_argument("key", nargs="+",
+                    help="one or more key names from the `keys` table in "
+                         + os.path.basename(SCAD) + ". Several are laid out on "
+                         "a shared plate and sliced as one print.")
     ap.add_argument("-o", "--output")
     ap.add_argument("--keep", action="store_true", help="keep intermediate files")
     ap.add_argument("--pause", choices=PAUSE_STYLES, default="none",
@@ -52,15 +61,17 @@ def main():
     # anything argparse did not claim goes to both slices, e.g. --brim-width 4
     args.slicer_args = [a for a in extra if a != "--"]
 
-    out = args.output or os.path.join(REPO, f"{args.key}.gcode")
-    tmp = [f"/tmp/{args.key}_{s}" for s in
+    stem = "-".join(args.key)
+    out = args.output or os.path.join(REPO, f"{stem}.gcode")
+    tmp = [f"/tmp/{stem}_{s}" for s in
            ("lower.stl", "upper.stl", "lower.gcode", "upper.gcode")]
     lo_stl, up_stl, lo_gco, up_gco = tmp
 
     # The plan echo carries the split height and the legend height, so the
     # numbers come from the model rather than being repeated here.
-    log = scad(args.key, "lower", lo_stl)
-    scad(args.key, "upper", up_stl)
+    lower, upper = ("lower", "upper") if len(args.key) == 1 else ("plate_lower", "plate_upper")
+    log = scad(args.key, lower, lo_stl)
+    scad(args.key, upper, up_stl)
 
     m = re.search(r"split at ([\d.]+)mm", log)
     if not m:

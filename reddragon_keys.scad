@@ -52,6 +52,8 @@ keys = [
   ["logo",       1,    "uni",  "2d"],       // an SVG rather than text
   ["dragon",     1,    "uni",  "3d",  6],   // a solid model, 6mm tall
   ["byte",       1,    "uni",  "3d",  1.2,  0.7], // stamp: swap at its floor
+  ["terminal",   1,    "uni",  "2d"],            // raised marks only, no slab
+  ["calendar",   1,    "uni",  "3d",  1.2,  0.7], // drawn stamp, art/icons.py
   ["blank",      1,    "uni",  "-" ],
 ];
 
@@ -92,6 +94,14 @@ module key_art(name) {
     key_stamp("art/byte_body.svg", "art/byte_detail.svg",
               px = [240, 186], size = 12, height = 1.2, depth = 0.5,
               grow = 0.15);
+  // Drawn rather than traced, by ./art/icons.py -- every engraved stroke is
+  // sized above the extrusion width there, so nothing needs a grow here.
+  // "2d": the caret and cursor are raised straight off the cap's top face,
+  // with no slab behind them. 8mm keeps the same proportions the stamp had.
+  else if (name == "terminal") key_svg("art/terminal_detail.svg", size = 8);
+  else if (name == "calendar")
+    key_stamp("art/calendar_body.svg", "art/calendar_detail.svg",
+              px = [240, 200], size = 11, height = 1.2, depth = 0.5);
   else assert(false, str("key_art(): no artwork defined for \"", name, "\""));
 }
 
@@ -116,10 +126,18 @@ module dragon_blob() {
              gauge    a strip of mounts at stepping tolerances, labelled --
                       print this first and read the fit off it
              sheet    every key in `keys`, laid out on real 19.05mm centres
+             plate    the keys named in `plate_keys`, spaced for printing
+                      several at once. prusa/build_key.py does this for you
+                      when given more than one name.
    ------------------------------------------------------------------------ */
 
 key  = "esc";
 part = "print";
+
+// Which keys go on a shared plate, and how far apart. Spacing is generous on
+// purpose: these are separate objects, not a keyboard layout.
+plate_keys  = ["byte", "terminal", "calendar"];
+plate_pitch = 24;
 
 /* -------------------------------------------------------------- overrides
    Anything from keycap.scad's config block can be reassigned here.
@@ -162,21 +180,56 @@ this_art  = this[3];
 this_h    = len(this) > 4 ? this[4] : undef;   // 3D artwork height
 this_swap = len(this) > 5 ? this[5] : undef;   // optional swap height
 
-// The key itself, however its artwork is applied.
-module this_key() {
-  if (this_art == "3d") {
-    assert(!is_undef(this_h),
-           str("key \"", key, "\" is 3D artwork but has no height in column 5"));
-    key_print_plan(this_u, this_p, this_h, this_swap);  // keycap_raised() does its own
-    keycap(this_u, this_p) key_art(key);
+// Any key by name, so a plate can mix them.
+module key_named(n) {
+  row = key_def(n);
+  u = row[1]; p = row[2]; a = row[3];
+  h  = len(row) > 4 ? row[4] : undef;
+  sw = len(row) > 5 ? row[5] : undef;
+
+  if (a == "3d") {
+    assert(!is_undef(h),
+           str("key \"", n, "\" is 3D artwork but has no height in column 5"));
+    key_print_plan(u, p, h, sw);        // keycap_raised() does its own
+    keycap(u, p) key_art(n);
   }
-  else if (this_art == "2d") keycap_raised(this_u, this_p) key_art(key);
-  else                       keycap(this_u, this_p);
+  else if (a == "2d") keycap_raised(u, p) key_art(n);
+  else                keycap(u, p);
+}
+
+module this_key() { key_named(key); }
+
+// Colour-change height for a key, so a plate can check they agree.
+function key_swap_h(n) =
+  let(row = key_def(n))
+  row[3] == "3d" && len(row) > 5 ? row[5]
+                                 : legend_swap_layers * layer_h_fine;
+
+module plate() {
+  // One gcode gets ONE colour change. If the keys on a plate want it at
+  // different heights, whichever is echoed first wins and the rest come out
+  // wrong -- silently, since nothing else would complain.
+  swaps = [for (n = plate_keys) key_swap_h(n)];
+  if (len(plate_keys) > 1)
+    for (i = [1 : len(plate_keys) - 1])
+      if (abs(swaps[i] - swaps[0]) > 1e-6)
+        echo(str("WARNING: \"", plate_keys[i], "\" wants the colour change ",
+                 swaps[i], "mm into its artwork but \"", plate_keys[0],
+                 "\" wants ", swaps[0], "mm -- only one can be honoured. ",
+                 "Print them separately, or use --pause none."));
+
+  for (i = [0 : len(plate_keys) - 1])
+    translate([i * plate_pitch, 0, 0])
+    key_named(plate_keys[i]);
 }
 
 if (part == "print")   this_key();
 if (part == "lower")   key_below() this_key();
 if (part == "upper")   key_above() this_key();
+
+if (part == "plate")       plate();
+if (part == "plate_lower") key_below() plate();
+if (part == "plate_upper") key_above() plate();
 if (part == "test")    stem_test();
 if (part == "gauge")   stem_gauge();
 

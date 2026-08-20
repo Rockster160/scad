@@ -152,16 +152,23 @@ function swap_layer_raised(p = undef, swap_h = undef) =
   cura_layer_at(kh(p) + swap_offset(swap_h, layer_h));  // key-up, raised
 function swap_layer_recessed()        = cura_layer_at(legend_h); // top-down, recessed
 
-// [name, height, tilt (deg, +ve tips the top face toward you), top y-shift]
-// "uni" is a flat DSA-like profile -- the sane default for one-off art keys.
-// r1..r4 are approximate OEM-ish sculpting; starting points, not spec.
-// Reassign the whole table after the include to add your own rows.
+// [name, FRONT height, BACK height, top y-shift]
+//
+// Front and back are the heights of the top face's near and far edges -- the
+// two numbers you get off a real cap with calipers. Overall height and tilt
+// are derived from them, so matching a keyboard is a matter of measuring two
+// edges rather than guessing an angle.
+//
+// "uni" is measured off the caps being replaced. r1..r4 are OEM-ish sculpting;
+// starting points, not spec. Reassign the whole table after the include to add
+// your own rows.
 key_rows = [
-  ["uni",  9.0, 0,  0.0],
-  ["r1",  10.2, 3, -0.3],
-  ["r2",   9.6, 5,  0.3],
-  ["r3",   9.0, 7,  0.5],
-  ["r4",   9.4, 9,  0.7],
+  //        front  back  y-shift
+  ["uni",     9.6, 10.9,  0.0],
+  ["r1",     10.2, 11.8, -0.3],
+  ["r2",      9.8, 11.2,  0.3],
+  ["r3",      9.6, 10.9,  0.5],
+  ["r4",     10.0, 11.6,  0.7],
 ];
 
 /* --------------------------------------------------------------- accessors */
@@ -173,9 +180,24 @@ function krow(p = undef) =
   is_num(i) ? key_rows[i]
             : assert(false, str("no profile named \"", name, "\" in key_rows"));
 
-function kh(p = undef)     = krow(p)[1];
-function ktilt(p = undef)  = krow(p)[2];
+function kfront(p = undef) = krow(p)[1];
+function kback(p = undef)  = krow(p)[2];
 function kshift(p = undef) = krow(p)[3];
+
+// Half the top face's depth -- the lever arm the tilt turns through. The top
+// plate is rotated about its own centre, so an edge rises by half_depth*sin.
+function ktop_half() = (kd() - 2 * key_top_inset) / 2;
+
+// Height at the centre of the top face, and the tilt that puts the two edges
+// where the table asks. Everything downstream still works in height + tilt.
+function kh(p = undef) = (kfront(p) + kback(p)) / 2;
+function ktilt(p = undef) =
+  let(rise = (kback(p) - kfront(p)) / 2, arm = ktop_half())
+  assert(abs(rise) <= arm,
+         str("profile \"", is_undef(p) ? key_profile : p, "\" asks for a ",
+             kback(p) - kfront(p), "mm rise across a ", 2 * arm,
+             "mm face, which is past vertical"))
+  asin(rise / arm);
 
 function kw(u = undef) = (is_undef(u) ? key_units : u) * key_pitch - key_gap;
 function kd()          = key_pitch - key_gap;
@@ -204,11 +226,25 @@ layer_h_fine  = 0.1;    // layer_height of prusa/keycap-upper.ini
 
 function coarse_z(n) = layer_h_first + layer_h_fast * n;
 function whole_fine(d) = abs(d/layer_h_fine - round(d/layer_h_fine)) < 1e-6;
-function split_ok(n)   = let(z = coarse_z(n))
-                         z > kcav() && z < kh() && whole_fine(kh() - z);
 
-key_splits  = [for (n = [0 : 1 : 400]) if (split_ok(n)) round(coarse_z(n) * 1e5) / 1e5];
-key_split_z = len(key_splits) > 0 ? key_splits[len(key_splits) - 1] : kcav();
+// How many coarse layers may land on the visible top face before the print
+// switches to fine. 1 keeps the switch late -- little is printed slowly --
+// while leaving a single coarse layer where you can see it. 0 switches before
+// the face begins at all.
+split_coarse_layers = 1;
+
+// Measured from the FRONT edge of the top face, not the cap's mid height. On
+// a tilted cap those differ by the whole rake: measuring from the middle put
+// the split at 10.0 when the face already began at 9.6, so two coarse layers
+// landed on the surface before the fine section started.
+key_coarse_above = [for (n = [0 : 1 : 400])
+                      if (coarse_z(n) > kfront() + 1e-9)
+                        round(coarse_z(n) * 1e5) / 1e5];
+
+key_split_z = len(key_coarse_above) > 0
+            ? key_coarse_above[min(max(0, split_coarse_layers - 1),
+                                   len(key_coarse_above) - 1)]
+            : kcav();
 
 /* -------------------------------------------------------------- primitives */
 
@@ -324,9 +360,13 @@ module stem_shroud() {
 // does, rather than to a fixed depth. The stem is taller than any sensible
 // socket, so a part-depth cut bottoms out on the cross and holds the cap off
 // the switch -- which is what a 4mm socket was doing here.
-module stem_socket(tol = undef) {
+// `depth` must stop at the cavity roof. It is subtracted from the WHOLE cap,
+// not just the post, so an over-long cut punches a cross-shaped hole clean
+// through the top face -- which it did, for every outemu key, until now.
+module stem_socket(tol = undef, depth = undef) {
   t     = is_undef(tol) ? stem_tol : tol;
-  depth = stem_style == "outemu" ? 50 : stem_depth;
+  depth = !is_undef(depth) ? depth
+        : (stem_style == "outemu" ? kcav() : stem_depth);
 
   translate([0, 0, -rerr])
   linear_extrude(depth + rerr) {
@@ -393,7 +433,7 @@ module keycap(u = undef, p = undef) {
     key_outer(u, p);
     key_void(u, p);
     key_dish_cut(u, p);
-    stem_socket();       // cut last, so no rib can grow back into the slots
+    stem_socket(depth = kcav(p));  // cut last, so nothing grows back into it
     stem_shroud();
   }
 
@@ -458,8 +498,12 @@ module keycap_inlay(u = undef, p = undef) {
 // looks at.
 module key_print_plan(u = undef, p = undef, art_h = undef, swap_h = undef) {
   ah   = is_undef(art_h) ? legend_h : art_h;   // 3D toppers pass their height
-  assert(len(key_splits) > 0,
-         "no split height satisfies both layer grids -- adjust layer_h_fast/fine or the cap height");
+  assert(key_split_z > kcav(p),
+         "the split lands below the cavity roof -- the fast half would have to bridge it. Lower split_coarse_layers or raise the cap.");
+  if (!whole_fine(kh(p) - key_split_z))
+    echo(str("NOTE: the artwork base does not land on a fine layer boundary, ",
+             "so a filament change there would be a fraction of a layer off. ",
+             "Harmless while the change is off; re-check before enabling it."));
   assert(swap_offset(swap_h, layer_h_fine) < ah,
          "legend_swap_layers eats the whole artwork at layer_h_fine -- lower it or make the artwork taller");
   assert(swap_offset(swap_h, layer_h) < ah,
@@ -468,12 +512,14 @@ module key_print_plan(u = undef, p = undef, art_h = undef, swap_h = undef) {
   roof = kcav(p);                       // z where the roof starts closing
   lr   = cura_layer_at(roof);
   lh   = cura_layer_at(h);  // top face completes here
-  lt   = cura_layer_at(h + ah);
+  // Upper bound: on a tilted cap the artwork's back corner is the high point,
+  // so measure from the back edge rather than the centre height.
+  lt   = cura_layer_at(kback(p) + ah);
 
   echo(str("--- print plan: key-up, ", layer_h, "mm layers, ", lt, " layers total ---"));
   echo(str("  0.00 - ", roof, "mm   shell and cavity, mostly air  -- FAST"));
   echo(str("  ", roof, " - ", h, "mm   roof bridge and top face     -- SLOW + ironing"));
-  echo(str("  ", h, " - ", h + ah, "mm   raised artwork              -- SLOW"));
+  echo(str("  ", h, " - ", kback(p) + ah, "mm   raised artwork (back edge)  -- SLOW"));
   echo(str("  split at ", key_split_z, "mm = ",
            round((key_split_z - layer_h_first) / layer_h_fast) + 1,
            " coarse layers -- fast half below, fine half above"));
