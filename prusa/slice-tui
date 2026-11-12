@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""Interactive front end for prusa/slice.py.
+
+    slice                    pick a model, then set the options
+    slice thing.stl          skips the file picker
+    slice thing.stl -p fine  opens the menu with fine already chosen
+
+Every question is on one screen. Up/down moves between them, left/right picks a
+value, enter slices, escape cancels. Anything given on the command line arrives
+pre-set and can still be changed here. Anything unrecognised is handed to
+slice.py and from there to PrusaSlicer.
+
+With no terminal attached nothing is asked and the command line is used as it
+stands, so this is safe in a script or a pipe. The menu draws on /dev/tty and
+slice.py prints the finished gcode path to stdout, so
+
+    octoprint "$(slice thing.stl)"
+
+captures the path and nothing else.
+"""
+import os
+import select
+import subprocess
+import sys
+import termios
+import tty
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+SLICE = os.path.join(HERE, "slice.py")
+
+MODEL_EXT = (".stl", ".scad")
+# What each adhesion option is worth when it is switched on. A raft is three
+# layers because PrusaSlicer counts the interface in: two down, one to lift the
+# object off them.
+DEFAULT_BRIM = "5"
+DEFAULT_SKIRTS = "1"
+DEFAULT_RAFT = "3"
+
+# Adhesion option <-> the PrusaSlicer flag that turns it on. "none" is the
+# profiles as they stand: no skirt, no brim, no raft.
+ADHESION_FLAG = {"raft": "--raft-layers", "skirt": "--skirts",
+                 "brim": "--brim-width"}
+ADHESION_KIND = {v: k for k, v in ADHESION_FLAG.items()}
+
+# Each row is one question: the options in the order they appear left to right,
+# and the slice.py arguments each one contributes. Order here is the order on
+# screen.
+ROWS = [
+    {"key": "quality", "label": "Quality", "at": 1,
+     "options": [("draft", "0.28"), ("normal", "0.20"),
+                 ("fine", "0.12"), ("ultra", "0.10")]},
+    {"key": "vase", "label": "Vase", "at": 0,
+     "options": [("no", ""), ("yes", "")]},
+    {"key": "supports", "label": "Supports", "at": 0,
+     "options": [("no", ""), ("yes", "")]},
+    {"key": "adhesion", "label": "Adhesion", "at": 0,
+     "options": [("none", ""), ("raft", ""), ("skirt", ""), ("brim", "")]},
+]
+
+DIM, REV, BOLD, OFF = "\x1b[90m", "\x1b[7m", "\x1b[1m", "\x1b[0m"
+
+
+# ------------------------------------------------------------------ the tty --
+
+class Tty:
+    """The menu's own channel. Never stdout -- that carries the gcode path."""
+
+    def __init__(self):
+        self.fd = os.open("/dev/tty", os.O_RDWR)
+        self.saved = termios.tcgetattr(self.fd)
+
+    def __enter__(self):
+        tty.setraw(self.fd)
+        self.write("\x1b[?25l")          # hide the cursor
+        return self
+
+    def __exit__(self, *_):
+        self.write("\x1b[?25h")
+        termios.tcsetattr(self.fd, termios.TCSADRAIN, self.saved)
+        os.close(self.fd)
+
+    def write(self, s):
+        os.write(self.fd, s.replace("\n", "\r\n").encode())
+
+    def key(self):
+        """One keypress, as a name. Blocks."""
+        ch = os.read(self.fd, 1)
+        if ch == b"\x1b":
+            # A bare escape and the start of an arrow sequence are the same
+            # byte; only the gap after it tells them apart.
+            if not select.select([self.fd], [], [], 0.05)[0]:
+                return "esc"
+            seq = os.read(self.fd, 2)
+            return {b"[A": "up", b"[B": "down", b"[C": "right",
+                    b"[D": "left"}.get(seq, "")
+        return {b"\r": "enter", b"\n": "enter", b"\x03": "esc", b"\x04": "esc",
+                b"\x7f": "backspace", b"\t": "tab", b" ": "space",
+                b"k": "up", b"j": "down", b"l": "right", b"h": "left",
+                b"q": "esc"}.get(ch, ch.decode("utf-8", "replace"))
+
+
+# --------------------------------------------------------------- the picker --
+
+def find_models():
+    """Models near the cwd, or in the scad repo if there are none here."""
+    for root in (os.getcwd(), REPO):
+        hits = []
+        base_depth = root.rstrip("/").count("/")
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames
+                           if not d.startswith(".") and d != "node_modules"]
+            if dirpath.count("/") - base_depth >= 3:
+                dirnames[:] = []
+            for f in filenames:
+                if f.lower().endswith(MODEL_EXT):
+                    hits.append(os.path.join(dirpath, f))
+        if hits:
+            return sorted(hits, key=lambda p: -os.path.getmtime(p))
+    return []
+
+
+def matches(query, path):
+    """Subsequence match on the whole path, the way a fuzzy finder does."""
+    it = iter(path.lower())
+    return all(c in it for c in query.lower() if not c.isspace())
+
+
+def pick_models(t):
+    """-> list of paths, or [] if cancelled. Type to filter, tab for several."""
+    every = find_models()
+    if not every:
+        return []
+    query, cursor, chosen, rows = "", 0, [], 12
+
+    while True:
+        # Already newest-first; a stable sort just floats the literal hits
+        # above the looser subsequence ones without losing that order.
+        shown = sorted((p for p in every if matches(query, p)),
+                       key=lambda p: query.lower() not in p.lower())[:200]
+        cursor = max(0, min(cursor, len(shown) - 1))
+        out = ["", f"  {BOLD}Which model?{OFF}  {DIM}tab: pick several{OFF}", ""]
+        for i, p in enumerate(shown[:rows]):
+            mark = "*" if p in chosen else " "
+            rel = os.path.relpath(p)
+            out.append(f"  {REV if i == cursor else ''} {mark} {rel} {OFF}")
+        for _ in range(rows - len(shown[:rows])):
+            out.append("")
+        out += ["", f"  {DIM}filter:{OFF} {query}\x1b[?25h"]
+        t.write("\n".join(out))
+
+        k = t.key()
+        t.write("\x1b[?25l" + f"\x1b[{len(out) - 1}A" + "\x1b[J")
+        if k == "esc":
+            return []
+        if k == "enter":
+            if chosen:
+                return chosen
+            return shown[cursor:cursor + 1]
+        if k == "up":
+            cursor -= 1
+        elif k == "down":
+            cursor += 1
+        elif k == "tab":
+            if shown:
+                p = shown[cursor]
+                chosen.remove(p) if p in chosen else chosen.append(p)
+        elif k == "backspace":
+            query = query[:-1]
+        elif len(k) == 1 and k.isprintable():
+            query += k
+            cursor = 0
+
+
+# ----------------------------------------------------------------- the menu --
+
+def render(models, rows, at):
+    head = ", ".join(os.path.basename(m) for m in models)
+    if len(head) > 52:
+        head = f"{len(models)} models"
+    out = ["", f"  {BOLD}Slice{OFF}  {head}", ""]
+    for i, row in enumerate(rows):
+        line = f"  {BOLD}▸{OFF} " if i == at else "    "
+        line += f"{row['label']:<9}"
+        for j, (name, note) in enumerate(row["options"]):
+            text = f" {name}{(' ' + note) if note else ''} "
+            line += (REV + text + OFF) if j == row["at"] else DIM + text + OFF
+        out.append(line)
+    out += ["", f"  {DIM}↑↓ question   ←→ value   "
+                f"⏎ slice   esc cancel{OFF}"]
+    return out
+
+
+def menu(t, models, rows):
+    """Drive the menu until enter or escape. -> True if it should slice."""
+    at = 0
+    while True:
+        out = render(models, rows, at)
+        t.write("\n".join(out))
+        k = t.key()
+        t.write(f"\x1b[{len(out) - 1}A" + "\x1b[J")
+        if k == "esc":
+            return False
+        if k == "enter":
+            return True
+        if k == "up":
+            at = (at - 1) % len(rows)
+        elif k == "down":
+            at = (at + 1) % len(rows)
+        elif k in ("left", "right"):
+            row = rows[at]
+            step = 1 if k == "right" else -1
+            row["at"] = (row["at"] + step) % len(row["options"])
+        elif k == "space":
+            row = rows[at]
+            row["at"] = (row["at"] + 1) % len(row["options"])
+
+
+# ------------------------------------------------------------------ the run --
+
+def parse(argv):
+    """-> models, rows (pre-set from argv), brim width, everything else."""
+    rows = [dict(r, options=list(r["options"])) for r in ROWS]
+    by_key = {r["key"]: r for r in rows}
+
+    def preset(key, value):
+        names = [o[0] for o in by_key[key]["options"]]
+        if value in names:
+            by_key[key]["at"] = names.index(value)
+
+    models, passthru, i = [], [], 0
+    amount = {"brim": DEFAULT_BRIM, "skirt": DEFAULT_SKIRTS, "raft": DEFAULT_RAFT}
+
+    def adhesion(kind, value):
+        """A flag on the command line pre-selects its option -- or none of
+        them, if it was given as a zero."""
+        if value:
+            amount[kind] = value
+        preset("adhesion", "none" if value in ("0", "0%") else kind)
+    while i < len(argv):
+        a = argv[i]
+        nxt = argv[i + 1] if i + 1 < len(argv) else ""
+        if a in ("-p", "--profile"):
+            preset("quality", nxt)
+            i += 2
+        elif a.startswith("-p=") or a.startswith("--profile="):
+            preset("quality", a.split("=", 1)[1])
+            i += 1
+        elif a == "--vase":
+            preset("vase", "yes")
+            i += 1
+        elif a.startswith("--support-material"):
+            preset("supports", "yes")
+            i += 1
+        elif a in ADHESION_KIND:
+            adhesion(ADHESION_KIND[a], nxt)
+            i += 2
+        elif a.split("=", 1)[0] in ADHESION_KIND:
+            flag, value = a.split("=", 1)
+            adhesion(ADHESION_KIND[flag], value)
+            i += 1
+        elif a.lower().endswith(MODEL_EXT):
+            models.append(a)
+            i += 1
+        else:
+            passthru.append(a)
+            i += 1
+    return models, rows, amount, passthru
+
+
+def to_args(rows, amount):
+    by_key = {r["key"]: r["options"][r["at"]][0] for r in rows}
+    args = ["-p", by_key["quality"]]
+    if by_key["vase"] == "yes":
+        args.append("--vase")
+    if by_key["supports"] == "yes":
+        args.append("--support-material")
+    stick = by_key["adhesion"]
+    if stick != "none":
+        args += [ADHESION_FLAG[stick], amount[stick]]
+    return args, by_key
+
+
+def main():
+    argv = sys.argv[1:]
+    if any(a in ("-h", "--help") for a in argv):
+        os.execv(sys.executable, [sys.executable, SLICE, "--help"])
+
+    models, rows, amount, passthru = parse(argv)
+    interactive = sys.stdin.isatty() and os.path.exists("/dev/tty")
+
+    if interactive:
+        with Tty() as t:
+            if not models:
+                models = pick_models(t)
+                if not models:
+                    return 1
+            if not menu(t, models, rows):
+                return 1
+    elif not models:
+        print("no model given (and no terminal to ask on)", file=sys.stderr)
+        return 1
+
+    args, chosen = to_args(rows, amount)
+    summary = " · ".join([
+        ", ".join(os.path.basename(m) for m in models), chosen["quality"]]
+        + [n for n in ("vase", "supports") if chosen[n] == "yes"]
+        + ([chosen["adhesion"]] if chosen["adhesion"] != "none" else []))
+    print(f"  {summary}", file=sys.stderr)
+    return subprocess.call([SLICE] + models + args + passthru)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(1)

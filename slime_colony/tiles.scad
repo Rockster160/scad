@@ -7,138 +7,77 @@
 // Full stack height (14 tiles) 25.5mm (tight)
 // + Cavern stack: 16 tiles
 
+include <grid.scad>
+
 /* ============ TUNABLES ============ */
 
 // Tile-to-well slip-fit. Tiles are large; a touch more clearance than
-// other components keeps print-warp from binding. Sized for draft
-// prints (0.3 mm layers / 0.6 mm nozzle).
-tol     = 0.6;
-// Lid skirt over tray exterior. Drop to 0.25 on a tuned printer if
-// the lid feels loose.
-lid_tol = 0.4;
+// other components keeps print-warp from binding.
+tol      = 0.6;
+finger_r = 14;   // slot half-width — room to lift a stack
+sleeved  = true;  // size the wells for sleeved tiles
 
 /* ============ COMPONENT DIMENSIONS ============ */
 // Hard-coded measurements — do not change. To loosen fit, raise `tol`.
 
-tile_w              = 76.1;   // tile edge length (square)
-tile_t              = 2;      // single-tile thickness (nominal)
-tiles_per_section   = 8;      // tiles per compartment, flat-stacked
-type_stack_h_tight  = 25.5;   // measured pressed height of 14 tiles
+bare_tile_w             = 76.1;   // tile edge length (square)
+bare_tile_t             = 2;      // single-tile thickness (nominal)
+bare_type_stack_h_tight = 25.5;   // measured pressed height of 14 tiles
+
+// Sleeved measurements. Same as bare until the sleeved tiles are measured.
+sleeved_tile_w             = 83;
+sleeved_tile_t             = 2.2;
+sleeved_type_stack_h_tight = 41;
+
+tile_w             = sleeved ? sleeved_tile_w             : bare_tile_w;
+tile_t             = sleeved ? sleeved_tile_t             : bare_tile_t;
+type_stack_h_tight = sleeved ? sleeved_type_stack_h_tight : bare_type_stack_h_tight;
 
 // Real tiles overlap slightly when stacked. Squish factor = measured
-// / nominal, applied to derived stack height.
-tile_squish     = type_stack_h_tight / (14 * tile_t);
-section_stack_h = tiles_per_section * tile_t * tile_squish;
+// / nominal.
+tile_squish = type_stack_h_tight / (14 * tile_t);
 
 /* ============ BOX GEOMETRY ============ */
 
-wall      = 1.2;
-divider   = 1.4;
-floor_t   = 1.8;
-lid_t     = 1.8;
-lid_skirt = 8;        // deep skirt for travel grip
-corner_r  = 3;
-finger_r  = 18;       // generous notch — easy to lift a stack
-
-// Layout — 2 sections per box, tiles flat-stacked. Default 1×2
-// matches the original side-by-side orientation; flip to 2×1 for
-// a wider/shorter box if it suits the print bed better.
-cols = 1;
-rows = 2;
+divider = 1.2;
 
 well_w = tile_w + 2 * tol;
-well_h = section_stack_h + tol;
 
-inner_w = cols * well_w + (cols - 1) * divider;
-inner_l = rows * well_w + (rows - 1) * divider;
-outer_w = inner_w + 2 * wall;
-outer_l = inner_l + 2 * wall;
-tray_h  = floor_t + well_h;
+// Two wells joined along Y, sharing one divider, inside a single wall.
+outer_w = well_w + 2 * wall;
+outer_l = 2 * well_w + divider + 2 * wall;
 
-// Footprint reminder — at default tol each box is ~79.7 × 158.4 mm,
-// 16.97 mm tall (18.77 mm with the lid seated).
-
-/* ============ HELPERS ============ */
-
-module rounded_block(w, l, h, r = 2) {
-  hull() for (x = [r, w - r], y = [r, l - r])
-    translate([x, y, 0]) cylinder(r = r, h = h, $fn = 32);
-}
-
-// Tombstone slot through a ±Y outer wall. Reaches from the well floor
-// to past the rim. dir = +1 for +Y wall, -1 for -Y wall.
-module finger_notch_y(x, dir) {
-  edge_y = (dir > 0) ? outer_l + 0.1 : wall + 0.3;
-  translate([x, edge_y, 0])
-    rotate([90, 0, 0])
-    linear_extrude(height = wall + 0.4)
-      union() {
-        translate([-finger_r, floor_t])
-          square([2 * finger_r, tray_h - floor_t + 0.1]);
-        translate([0, tray_h])
-          circle(r = finger_r, $fn = 48);
-      }
-}
-
-// Tombstone slot through a ±X outer wall. dir = +1 for +X wall,
-// -1 for -X wall.
-module finger_notch_x(y, dir) {
-  edge_x = (dir > 0) ? outer_w + 0.1 : wall + 0.3;
-  translate([edge_x, y, 0])
-    rotate([0, -90, 0])
-    linear_extrude(height = wall + 0.4)
-      union() {
-        translate([floor_t, -finger_r])
-          square([tray_h - floor_t + 0.1, 2 * finger_r]);
-        translate([tray_h, 0])
-          circle(r = finger_r, $fn = 48);
-      }
-}
+// A full type (14) is taller than one grid layer, so each type splits
+// across two boxes: 6 Nodes + Well, then 7 Springs. Cavern splits 8 / 8.
+tiles_per_box = floor((lidded_h - floor_t) / (tile_t * tile_squish));
+echo(tiles_per_box = tiles_per_box);
 
 /* ============ PARTS ============ */
 
 module tiles_tray() {
   difference() {
-    rounded_block(outer_w, outer_l, tray_h, r = corner_r);
-
-    // Square wells for flat-stacked tiles.
-    for (i = [0 : cols - 1], j = [0 : rows - 1]) {
-      cx = wall + i * (well_w + divider);
-      cy = wall + j * (well_w + divider);
-      translate([cx, cy, floor_t])
-        cube([well_w, well_w, well_h + 0.1]);
-    }
-
-    // Finger notches on every outer wall: one per column on ±Y walls,
-    // one per row on ±X walls.
-    for (i = [0 : cols - 1]) {
-      cx = wall + i * (well_w + divider) + well_w / 2;
-      finger_notch_y(cx, +1);
-      finger_notch_y(cx, -1);
-    }
-    for (j = [0 : rows - 1]) {
-      cy = wall + j * (well_w + divider) + well_w / 2;
-      finger_notch_x(cy, +1);
-      finger_notch_x(cy, -1);
-    }
+    rounded_block(outer_w, outer_l, lidded_h, r = corner_r);
+    for (j = [0 : 1])
+      translate([wall, wall + j * (well_w + divider), floor_t])
+        cube([well_w, well_w, lidded_h]);
+    for (j = [0 : 1])
+      finger_slot_x(wall + j * (well_w + divider) + well_w / 2, finger_r, well_w, outer_w);
   }
 }
 
 module tiles_lid() {
-  lid_outer_w = outer_w + 2 * (wall + lid_tol);
-  lid_outer_l = outer_l + 2 * (wall + lid_tol);
-  lid_h       = lid_t + lid_skirt;
-  difference() {
-    rounded_block(lid_outer_w, lid_outer_l, lid_h, r = corner_r + 1);
-    translate([wall, wall, lid_t])
-      rounded_block(outer_w + 2 * lid_tol, outer_l + 2 * lid_tol,
-                    lid_skirt + 0.1, r = corner_r + 0.5);
-  }
+  skirt_lid(outer_w, outer_l);
 }
 
 /* ============ RENDER ============ */
 
-part = "tray";   // "tray" or "lid"
+// Both print open side up, the lid on its flat top, so neither needs
+// support. "both" lays the lid beside the tray along the tray's short
+// side to keep the pair compact on the bed.
+part = "both";   // "both", "tray" or "lid"
+gap  = 5;
 
-if      (part == "tray") tiles_tray();
-else if (part == "lid")  tiles_lid();
+if (part == "tray" || part == "both") tiles_tray();
+if (part == "lid")                    tiles_lid();
+if (part == "both")
+  translate([outer_w + gap, 0, 0]) tiles_lid();

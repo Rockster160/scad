@@ -2,132 +2,80 @@
 // Ripples: 12mm tall (tight)
 // Rites: 16mm tall (tight)
 
+include <grid.scad>
+
 /* ============ TUNABLES ============ */
 
-// Slip-fit for the deck inside its well. Sized for draft prints
-// (0.3 mm layers / 0.6 mm nozzle).
-tol     = 0.6;
-// Lid skirt clearance over the tray exterior. Drop to 0.25 on a tuned
-// printer if the lid feels loose.
-lid_tol = 0.4;
-// Finger notch semicircle radius.
-dip_r     = 8;   // half-width of the floor bite
+// Slip-fit for the deck inside its well.
+tol      = 0.6;
+finger_r = 14;   // thumb-and-finger pickup on the short edges
+sleeved  = true;  // size the wells for sleeved cards
 
 /* ============ COMPONENT DIMENSIONS ============ */
 // Hard-coded measurements — do not change. To loosen fit, raise `tol`.
 
-card_w    = 41;     // short edge
-card_l    = 63;     // long edge
-ripples_h = 12;     // measured pressed deck height
-rites_h   = 16;     // measured pressed deck height
+bare_card_w    = 41;     // short edge
+bare_card_l    = 63;     // long edge
+bare_ripples_h = 12;     // measured pressed deck height
+bare_rites_h   = 16;     // measured pressed deck height
 
-// Card decks already given as measured-tight heights, so squish is
-// baked in. Knob is here in case sleeves or extra cards change things.
-card_squish = 1.0;
+// Sleeved measurements. Same as bare until the sleeved decks are measured.
+sleeved_card_w    = 48;
+sleeved_card_l    = 72;
+sleeved_ripples_h = 28; // guess
+sleeved_rites_h   = 35;
+
+card_w    = sleeved ? sleeved_card_w    : bare_card_w;
+card_l    = sleeved ? sleeved_card_l    : bare_card_l;
+ripples_h = sleeved ? sleeved_ripples_h : bare_ripples_h;
+rites_h   = sleeved ? sleeved_rites_h   : bare_rites_h;
 
 /* ============ BOX GEOMETRY ============ */
 
-wall      = 1.2;
-divider   = 1.2;
-floor_t   = 1.4;
-lid_t     = 1.4;
-lid_skirt = 6;
-corner_r  = 2;
-finger_r  = 14;   // semicircular cut for thumb-and-finger card pickup
+divider = 1.2;
 
-// Two wells side-by-side along the short edge.
-// Both wells share the deeper of the two heights for a flat top.
 well_w = card_w + 2 * tol;
 well_l = card_l + 2 * tol;
-well_h = max(ripples_h, rites_h) * card_squish + tol;
 
-inner_w = 2 * well_w + divider;
-inner_l = well_l;
-outer_w = inner_w + 2 * wall;
-outer_l = inner_l + 2 * wall;
-tray_h  = floor_t + well_h;
+// One well per deck, side by side along X, sharing one divider, inside
+// a single wall.
+outer_w = 2 * well_w + divider + 2 * wall;
+outer_l = well_l + 2 * wall;
 
-/* ============ HELPERS ============ */
-
-module rounded_block(w, l, h, r = 2) {
-  hull() for (x = [r, w - r], y = [r, l - r])
-    translate([x, y, 0]) cylinder(r = r, h = h, $fn = 32);
-}
-
-// Tombstone slot: full-height cut so a card stuck to the bottom of
-// the deck can still be slid up and out. dir = +1 for +Y wall, -1 for
-// -Y wall.
-module finger_notch_y(x, dir) {
-  edge_y = (dir > 0) ? outer_l + 0.1 : wall + 0.3;
-  translate([x, edge_y, 0])
-    rotate([90, 0, 0])
-    linear_extrude(height = wall + 0.4)
-      union() {
-        translate([-finger_r, floor_t])
-          square([2 * finger_r, tray_h - floor_t + 0.1]);
-        translate([0, tray_h])
-          circle(r = finger_r, $fn = 48);
-      }
-}
-
-// Small floor bite directly under a ±Y wall notch — lets a fingertip
-// slip below the flat card stack so the bottom card comes up with
-// the rest. dir = +1 for +Y wall, -1 for -Y wall.
-module finger_dip_y(x, dir) {
-  y_edge  = (dir > 0) ? outer_l + 0.1 : -0.1;
-  y_inner = (dir > 0) ? outer_l - wall : wall;
-  translate([0, 0, -0.1])
-    linear_extrude(height = floor_t + 0.2)
-      hull() {
-        translate([x - dip_r, min(y_edge, y_inner)])
-          square([2 * dip_r, abs(y_edge - y_inner)]);
-        translate([x, y_inner])
-          circle(r = dip_r, $fn = 32);
-      }
-}
+// One grid layer when the decks fit, otherwise as tall as the taller
+// deck needs. Tray plus seated lid must still fit inside the game box.
+tray_h = max(lidded_h, max(ripples_h, rites_h) + tol + floor_t);
+assert(
+  tray_h + lid_t <= game_box_h - fit_tol,
+  "Decks are too tall for the game box with a lid on"
+);
 
 /* ============ PARTS ============ */
 
 module cards_tray() {
   difference() {
     rounded_block(outer_w, outer_l, tray_h, r = corner_r);
-
-    // Two rectangular wells.
-    for (i = [0 : 1]) {
-      cx = wall + i * (well_w + divider);
-      cy = wall;
-      translate([cx, cy, floor_t])
-        cube([well_w, well_l, well_h + 0.1]);
-    }
-
-    // Wall notch over the center of each well on both long edges,
-    // plus a tiny floor dip at the base of each opening so a finger
-    // can slip under the flat stack.
-    for (i = [0 : 1]) {
-      cx = wall + i * (well_w + divider) + well_w / 2;
-      finger_notch_y(cx, +1);
-      finger_notch_y(cx, -1);
-      finger_dip_y(cx, +1);
-      finger_dip_y(cx, -1);
-    }
+    for (i = [0 : 1])
+      translate([wall + i * (well_w + divider), wall, floor_t])
+        cube([well_w, well_l, tray_h]);
+    for (i = [0 : 1])
+      finger_slot_y(wall + i * (well_w + divider) + well_w / 2, finger_r, well_l, outer_l);
   }
 }
 
 module cards_lid() {
-  lid_outer_w = outer_w + 2 * (wall + lid_tol);
-  lid_outer_l = outer_l + 2 * (wall + lid_tol);
-  lid_h       = lid_t + lid_skirt;
-  difference() {
-    rounded_block(lid_outer_w, lid_outer_l, lid_h, r = corner_r + 1);
-    translate([wall, wall, lid_t])
-      rounded_block(outer_w + 2 * lid_tol, outer_l + 2 * lid_tol,
-                    lid_skirt + 0.1, r = corner_r + 0.5);
-  }
+  skirt_lid(outer_w, outer_l);
 }
 
 /* ============ RENDER ============ */
 
-part = "tray";   // "tray" or "lid"
+// Both print open side up, the lid on its flat top, so neither needs
+// support. "both" lays the lid beside the tray along the tray's short
+// side to keep the pair compact on the bed.
+part = "both";   // "both", "tray" or "lid"
+gap  = 5;
 
-if      (part == "tray") cards_tray();
-else if (part == "lid")  cards_lid();
+if (part == "tray" || part == "both") cards_tray();
+if (part == "lid")                    cards_lid();
+if (part == "both")
+  translate([0, outer_l + gap, 0]) cards_lid();

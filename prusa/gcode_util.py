@@ -26,9 +26,10 @@ def fmt_time(secs):
 def duration_tag(secs):
     """Filename tag in the existing convention: 1H26M, 13H2M, 52M.
 
-    Seconds are truncated, matching how the slicer displays the estimate.
+    Minutes round UP. The tag is read as an ETA, and a print that says 32M and
+    takes 32m50s reads as late; one that says 33M does not.
     """
-    total_min = int(secs) // 60
+    total_min = -(-int(secs) // 60)          # ceil without importing math
     h, m = divmod(total_min, 60)
     return f"{h}H{m}M" if h else f"{m}M"
 

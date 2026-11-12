@@ -109,6 +109,11 @@ stem_tab_h     = 0.2;    // one layer at layer_h -- keep them easy to break
 // of step with the tolerances again.
 stem_tab_w     = stem_cross_d + stem_tol + 0.6;
 
+// A tab is only emitted if it meets the post over at least this much width.
+// Below one extrusion width the slicer cannot render the join, so the tab
+// prints as a loose bar that anchors nothing and just has to be cut off.
+stem_tab_min   = 0.45;
+
 // Legend depth is derived so it is always a whole number of layers -- a swap
 // can only happen on a layer boundary. Override layer_h to match your slicer.
 layer_h        = 0.2;    // slicer layer height
@@ -155,7 +160,10 @@ function swap_layer_recessed()        = cura_layer_at(legend_h); // top-down, re
 // [name, FRONT height, BACK height, top y-shift]
 //
 // Front and back are the heights of the top face's near and far edges -- the
-// two numbers you get off a real cap with calipers. Overall height and tilt
+// two numbers you get off a real cap with calipers. They are measured at the
+// nominal top plate; because the cap tapers, the real outer edge sits a little
+// outside that and so lands ~0.04mm lower than the front figure. Below a fifth
+// of a layer, so not worth solving for. Overall height and tilt
 // are derived from them, so matching a keyboard is a matter of measuring two
 // edges rather than guessing an angle.
 //
@@ -205,8 +213,11 @@ function kd()          = key_pitch - key_gap;
 // Effective dish depth -- "flat" contributes nothing.
 function kdish() = key_dish == "flat" ? 0 : key_dish_depth;
 
-// Height of the hollow interior: everything under the roof.
-function kcav(p = undef) = kh(p) - key_roof - kdish();
+// Height of the hollow interior. Measured from the FRONT edge -- the lowest
+// point of the raked face -- so the cap is solid from key_roof below that all
+// the way up. Otherwise the angle cut slices into the cavity and opens gaps
+// along the top face.
+function kcav(p = undef) = kfront(p) - key_roof - kdish();
 
 // Two-resolution printing: the cap is sliced in two halves with different
 // layer heights and the gcode spliced. The split sits between the roof (where
@@ -231,20 +242,26 @@ function whole_fine(d) = abs(d/layer_h_fine - round(d/layer_h_fine)) < 1e-6;
 // switches to fine. 1 keeps the switch late -- little is printed slowly --
 // while leaving a single coarse layer where you can see it. 0 switches before
 // the face begins at all.
-split_coarse_layers = 1;
+split_coarse_layers = 0;
 
 // Measured from the FRONT edge of the top face, not the cap's mid height. On
 // a tilted cap those differ by the whole rake: measuring from the middle put
 // the split at 10.0 when the face already began at 9.6, so two coarse layers
 // landed on the surface before the fine section started.
-key_coarse_above = [for (n = [0 : 1 : 400])
-                      if (coarse_z(n) > kfront() + 1e-9)
-                        round(coarse_z(n) * 1e5) / 1e5];
+key_coarse_grid = [for (n = [0 : 1 : 400])
+                     if (coarse_z(n) < kback())
+                       round(coarse_z(n) * 1e5) / 1e5];
 
-key_split_z = len(key_coarse_above) > 0
-            ? key_coarse_above[min(max(0, split_coarse_layers - 1),
-                                   len(key_coarse_above) - 1)]
-            : kcav();
+// How many grid heights sit at or below the front edge. The one just under it
+// is index (that - 1), so split_coarse_layers counts up from there: 0 switches
+// before the rake starts, 1 allows a single coarse layer on it, and so on.
+function n_below_front() =
+  len([for (z = key_coarse_grid) if (z <= kfront() + 1e-9) z]);
+
+key_split_z =
+  let(i = min(max(n_below_front() - 1 + split_coarse_layers, 0),
+              len(key_coarse_grid) - 1))
+  len(key_coarse_grid) > 0 ? key_coarse_grid[i] : kcav();
 
 /* -------------------------------------------------------------- primitives */
 
@@ -276,22 +293,40 @@ module key_top(u = undef, p = undef) {
 
 /* ------------------------------------------------------------------- parts */
 
+// The cap is built STRAIGHT, to the full back height, and the rake is cut off
+// afterwards by key_angle_cut(). Tilting the top plate inside the hull instead
+// skews the side walls and leaves a visible ledge behind the artwork -- the
+// "backdrop" on the first printed set.
 module key_outer(u = undef, p = undef) {
-  key_form(kw(u), kd(), kh(p),
-           key_top_inset, key_r_base, key_r_top, ktilt(p), kshift(p));
+  key_form(kw(u), kd(), kback(p),
+           key_top_inset, key_r_base, key_r_top, 0, kshift(p));
+}
+
+// Everything above the raked plane. Subtracted from the cap to form the angled
+// top face. The plane passes through the top face's front edge at kfront and
+// its back edge at kback, so those two measurements land exactly.
+module key_angle_cut(u = undef, p = undef) {
+  if (kback(p) != kfront(p))
+    translate([0, kshift(p), kh(p)])
+    rotate([ktilt(p), 0, 0])
+    translate([-kw(u), -kd() * 2, 0])
+    cube([kw(u) * 2, kd() * 4, kback(p) * 2]);
 }
 
 // The hollow. Sunk by rerr so its floor never lands on the cap's own base
 // plane -- coincident faces are what make the preview flicker.
 module key_cavity(u = undef, p = undef) {
   hc = kcav(p);
-  s  = hc / kh(p);  // scale insets with height so walls stay parallel
+  s  = hc / kback(p);  // scale insets with height so walls stay parallel
 
+  // Straight, like the outer -- the rake is cut afterwards. A tilted cavity
+  // would leave the solid region wedge-shaped and the roof thickness varying
+  // across the face.
   translate([0, 0, -rerr])
   key_form(kw(u) - 2*key_wall, kd() - 2*key_wall, hc + rerr,
            key_top_inset * s,
            max(key_r_base - key_wall, 0.4), max(key_r_top - key_wall, 0.4),
-           ktilt(p), kshift(p) * s);
+           0, kshift(p) * s);
 }
 
 module key_dish_cut(u = undef, p = undef) {
@@ -396,7 +431,25 @@ module key_rib_walls(u = undef, p = undef) {
 // a pair of isolated islands on the plate. Clipped to the cavity so it cannot
 // poke outside, and the cross socket is cut back out of it so the stem can
 // still receive a switch even if the tabs are only partly cleaned away.
+// How wide a tab actually meets the post, per axis. Two ways it can: past the
+// end of the cross arm, or in the strips either side of it. The socket is cut
+// out of the tabs, so whichever is wider is the real join.
+function stem_post_half(axis) =
+  stem_style == "outemu"
+    ? (axis == 0 ? ou_out_w - 2 * ou_wall - stem_tol
+                 : ou_out_d - 2 * ou_wall - stem_tol) / 2
+    : stem_d / 2;
+
+function stem_tab_contact(axis) =
+  max(stem_post_half(axis) - (stem_cross_w + stem_tol_len) / 2,     // past the tip
+      stem_tab_w / 2 - (stem_cross_d + stem_tol) / 2);              // beside the arm
+
 module stem_tabs(u = undef, p = undef) {
+  // On the Outemu mount the cross arm is LONGER than the post is deep, so a
+  // front-back tab never reaches past the arm's tip and touches only through
+  // 0.30mm strips beside it -- under an extrusion width. Emitting it anyway
+  // just produces a loose bar to trim. Each stem bracket still gets its own
+  // left-right tab, which is what does the anchoring.
   if (stem_tabs && stem_tab_h > 0)
     difference() {
       intersection() {
@@ -404,8 +457,10 @@ module stem_tabs(u = undef, p = undef) {
 
         translate([0, 0, -rerr])
         linear_extrude(stem_tab_h + rerr) {
-          square([kw(u), stem_tab_w], center = true);
-          square([stem_tab_w, kd()], center = true);
+          if (stem_tab_contact(0) >= stem_tab_min)
+            square([kw(u), stem_tab_w], center = true);
+          if (stem_tab_contact(1) >= stem_tab_min)
+            square([stem_tab_w, kd()], center = true);
         }
       }
 
@@ -432,6 +487,7 @@ module keycap(u = undef, p = undef) {
   difference() {
     key_outer(u, p);
     key_void(u, p);
+    key_angle_cut(u, p);
     key_dish_cut(u, p);
     stem_socket(depth = kcav(p));  // cut last, so nothing grows back into it
     stem_shroud();

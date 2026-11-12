@@ -1,157 +1,227 @@
-# Keycap toolchain
+# Cheat sheet
 
-Model → G-code without opening a slicer GUI.
+Headless slicing for the Ender-3. `slice.py` for anything, `build_key.py` for
+keycaps.
 
-    ./prusa/build_key.py esc
-      lower: 31 layers to Z8.6
-      upper: 10 layers, raised to Z8.6-9.6
-      time:  8m 25s fast + 2m 39s fine = 11m 4s
-      pause: m600 before the first layer above Z9.2
-      split at 8.6mm, colour change above Z9.2, pause=m600
-      -> esc-11M.gcode
+## Slice anything
 
-`esc` is a key name from the `keys` table in `reddragon_keys.scad`. Add a row
-there plus a branch in `key_art()` and the name works here immediately --
-nothing in the toolchain is per-key. Artwork can be text, an imported SVG, or
-a 3D topper; see that file's header.
+    slice                        pick a file, set the options, done
+    slice cardbox.stl            skips the file picker
+    slice cardbox.stl -p fine    opens with fine already chosen
 
-## Files
+Every question is on one screen:
 
-| file | what it does |
+    Slice  cardbox.stl
+
+  ▸ Quality   draft 0.28  [normal 0.20] fine 0.12  ultra 0.10
+    Vase      [no] yes
+    Supports  [no] yes
+    Adhesion  [none] raft  skirt  brim
+
+    ↑↓ question   ←→ value   ⏎ slice   esc cancel
+
+Anything given on the command line arrives pre-set and can still be changed.
+With no terminal attached nothing is asked and the command line is used as it
+stands, so this works in scripts and pipes too. The menu draws on the terminal
+and the gcode path goes to stdout, so `$(slice thing.stl)` captures the path
+and nothing else.
+
+No dependencies beyond python3. It is a wrapper around `prusa/slice.py`, which
+you can call directly:
+
+    ./prusa/slice.py cardbox.stl                 # normal quality
+    ./prusa/slice.py cardbox.scad                # renders it first
+    ./prusa/slice.py part.stl -p draft
+    ./prusa/slice.py part.stl --support-material --brim-width 5
+    ./prusa/slice.py a.stl b.scad                # both, side by side on the plate
+    ./prusa/slice.py pot.scad --vase             # single-wall spiral, no top
+
+Writes `<name>-<time>.gcode` into the scad directory — wherever you ran it
+from — and prints that path, and nothing else, to stdout.
+
+| flag | does |
 |---|---|
-| `build_key.py` | the one command. Render → slice → splice → stamp. |
-| `build_profile.py` | regenerates the three `.ini` profiles. Run after changing a printer setting. |
-| `resolve_bundle.py` | flattens PrusaSlicer's vendor `inherits` chain into plain values. Used by `build_profile.py`. |
-| `splice.py` | joins two sliced halves into one print. |
-| `gcode_util.py` | shared: duration parsing/formatting, pause blocks. |
-| `../keycap_gcode.py` | standalone post-processor for G-code sliced elsewhere. |
-| `keycap-fast.ini` | 0.28mm, the bulk of the cap. |
-| `keycap-upper.ini` | 0.10mm, the top and legend. No skirt/brim/bottom layers — it lands on the lower half, not a bed. |
-| `keycap-fine.ini` | 0.10mm throughout, for printing a whole cap fine. |
+| `-p NAME` | quality: `draft` 0.28, `normal` 0.20, `fine` 0.12, `ultra` 0.10 |
+| `--vase` | spiral vase: one continuous single-wall loop, no top, no infill |
+| `-D 'x=1'` | set an OpenSCAD variable, for `.scad` input. Repeatable |
+| `-o FILE` | write somewhere else |
+| `--name X` | override the output stem |
+| `--no-stamp` | leave the duration off the filename |
+| `--keep-old` | don't delete the previous build of the same name |
+| anything else | passed to PrusaSlicer — every config key works as a flag |
 
-## Where the numbers come from
+`--vase` prints the wall as one rising spiral: one perimeter, no top layers,
+no infill, no supports. The floor stays. One model at a time — PrusaSlicer will
+only spiralise a single object. The wall comes out exactly one extrusion wide
+(0.44mm), so for something that has to hold its shape add
+`--external-perimeter-extrusion-width 0.8`.
 
-Nothing is duplicated between the model and the toolchain. `keycap.scad`'s
-`key_print_plan()` echoes everything when you render a part, and
-`build_key.py` parses that echo:
+Adhesion defaults to **none**, and none means none: no skirt, no brim, no raft.
+The profiles carry no skirt because `START_GCODE` already primes the nozzle with
+two full-length lines up the left of the bed, so a skirt was only ever a loop to
+cut off a part that asked for nothing.
 
-    --- print plan: key-up, 0.2mm layers, 48 layers total ---
-      0.00 - 7.8mm   shell and cavity, mostly air  -- FAST
-      7.8 - 9mm      roof bridge and top face      -- SLOW + ironing
-      9 - 9.6mm      raised legend                 -- SLOW
-      split at 8.6mm = 31 coarse layers
-      Cura ChangeAtZ      > Change Layer = 39
-      colour change at Z9.2 = 2 legend layers in body colour first
-      Cura FilamentChange > Layer        = 47   (single-resolution print)
+| adhesion | flag | what it does |
+|---|---|---|
+| `none` | — | the part, and nothing else |
+| `raft` | `--raft-layers 3` | three layers underneath, the part lifted 0.1mm off them |
+| `skirt` | `--skirts 1` | one loop, 3mm out, two layers tall. Touches nothing |
+| `brim` | `--brim-width 5` | 5mm collar fused to the first layer. Holds warpers down |
 
-Change a layer height, the cap height, or `legend_swap_layers`, and every
-number above re-derives.
+Passing any of those flags yourself pre-selects that option and keeps your
+number, so `slice part.stl --brim-width 12` opens on brim at 12mm.
 
-## Pausing for the filament change
+`prusa-slicer --help-fff` lists every config key. Profiles live in
+`prusa/ender3-*.ini`; edit `build_profile.py` and re-run it to change them.
 
-`--pause m0` (default) writes the park/retract/resume moves itself and waits on
-`M0` for the LCD knob. It needs no firmware support beyond a display.
+## Print it
 
-`--pause m600` is Marlin's own filament-change command and gives the cleanest
-swap **when supported** — it parks, unloads and prompts by itself. It needs
-firmware built with `ADVANCED_PAUSE_FEATURE`. Stock Creality firmware does not
-have it and **ignores the command silently**: the print runs straight through
-in one colour with nothing in the log to say why. That is what happened on the
-first two-colour attempt here.
+    octoprint cardbox.stl        slices it, then prints it
+    octoprint cardbox.gcode      prints it
+    pq cardbox.stl               slices it and puts it on the queue
+    pq                           show the queue
 
-`--pause m25` is for hosts that intercept pause over USB, such as OctoPrint.
+`octoprint` starts the print now; `pq` adds to the HASS print queue, which only
+ever advances when someone says the bed is clear. Both take a model or a gcode
+file, and a model opens the same menu.
 
-`m0` is confirmed working on this printer.
+## Print a key
 
-`legend_swap_layers` in `keycap.scad` sets how far into the artwork the swap
-happens — 2 layers by default. Swapping exactly at the artwork's base leaves
-the nozzle resuming, oozing and unpurged, onto the layer that bonds it to the
-top face, then dragging across a finished surface. Cost: the bottom of the
-artwork stays body-coloured.
+    ./prusa/build_key.py byte                    # one key
+    ./prusa/build_key.py byte terminal calendar  # several, on one plate
 
-A stamp wants the swap at the **engraving floor** instead (`height - depth`),
-so the raised surface prints in the new colour while the sunk features keep the
-body colour. That is column 6 in the keys table.
+Writes `keycap-<names>-<time>.gcode` and prints that path (and nothing else) to
+stdout, so it can be piped:
 
-## Filenames
+    octoprint upload "$(./prusa/build_key.py byte)"
 
-The estimate is stamped in as `-1H26M` / `-13H2M` / `-11M`, matching the
-existing convention, so the ETA is readable from the filename. `--no-stamp`
-turns it off.
+| flag | does |
+|---|---|
+| `-o FILE` | write somewhere else |
+| `--pause m0` | stop for a filament change (default `none`). Also `m600`, `m25` |
+| `--no-stamp` | leave the `-34M` duration off the filename |
+| `--keep-old` | don't delete the previous build of the same key |
+| `--keep` | keep the intermediate STLs and half-gcodes |
+| anything else | passed to PrusaSlicer, e.g. `--brim-width 4 --support-material` |
 
-Because the tag is part of the name, a re-run at a different speed would
-otherwise land beside its predecessor rather than replacing it. Each build
-removes earlier stamped builds *of the same key* and says so:
+## Add a key
 
-    superseded esc-11M.gcode
-    -> esc-12M.gcode
+Two edits in `reddragon_keys.scad`:
 
-Other keys are never touched. `--keep-old` disables it. The estimate is the sum of both halves — the surviving footer
-would otherwise describe only the fine section.
+    keys = [
+      ["mykey",  1,  "uni",  "2d"],            // name, width in u, profile, art
+    ];
 
-Note: `keycap_gcode.py --slow-at` changes real print time via `M220` but the
-slicer's estimate does not know that, so a file stamped before such a change
-will read short.
+    module key_art(name) {
+      ...
+      else if (name == "mykey") key_text("OK", size = 5);
+    }
 
-## Why not Cura
+Art column:
 
-`CuraEngine` runs standalone but dies on settings the Python GUI resolves
-before handing them over (`roofing_layer_count` and friends) and writes a
-0-byte file. Cura's profiles are formulas and inheritance, not values, and the
-GUI is the resolver. PrusaSlicer's exported configs are self-contained.
+| value | means | extra columns |
+|---|---|---|
+| `"2d"` | text / SVG / polygon, raised off the top face | — |
+| `"3d"` | solid geometry sitting on the top face | height, and optionally colour-change height |
+| `"-"` | plain cap, no art | — |
 
-The Cura settings were carried over: start G-code from
-`definition_changes`, end G-code from `creality_base.def.json`, 220×220 bed,
-the HighSpeed profile's speeds, and 200/50 with a 5mm retract measured out of
-previously sliced files. Cura's `{material_*}` placeholders became
-PrusaSlicer's `[first_layer_*]`.
+For `"3d"` put the artwork's height in column 5 — OpenSCAD can't measure it:
 
-## Why the split is necessary
+    ["byte",  1, "uni", "3d", 1.2, 0.7],   // 1.2mm tall, colour change 0.7mm in
 
-PrusaSlicer's CLI ignores per-object layer height. Both mechanisms were tested
-by injecting them into a 3MF and neither has any effect headlessly:
+## Look at it before printing
 
-  - `<layer_config_ranges>` in `Metadata/Slic3r_PE_model.config`
-  - `layer_height_profile` object metadata
+Set `key` and `part` at the top of `reddragon_keys.scad`, then F5 / F6.
 
-A whole-object 0.1mm range still sliced at 0.28mm. Both are plater-only.
+| `part` | shows |
+|---|---|
+| `print` | the finished key |
+| `preview` | two-tone, so you can see where the artwork sits |
+| `plate` | everything in `plate_keys`, spaced for printing |
+| `sheet` | every key in the table, on real 19.05mm centres |
+| `test` | one stem mount, to check the fit |
+| `gauge` | five stem mounts at stepping tolerances, labelled |
+| `lower` / `upper` | the two halves `build_key.py` slices separately |
+| `body` / `inlay` | flush-inlay pair, for a multi-material printer |
 
-### How the split height is chosen
+Rendering prints a plan to the console — heights, where the split lands, and
+the Cura layer numbers if you slice by hand.
 
-`keycap.scad` solves for it, because it must satisfy two grids at once:
+## Fit
 
-  - the coarse half's grid, `first_layer + n*layer_height` — off this the two
-    halves do not meet, and `splice.py` refuses to join them;
-  - the fine half's grid, so the legend base lands exactly on a layer boundary
-    and the colour change is not a fraction of a layer early.
+Print `part = "gauge"`, push each onto a switch, and put the number that fits
+into `stem_tol` in `keycap.scad`.
 
-Of the heights satisfying both between the roof and the top face it takes the
-highest — the least time spent printing slowly. For the default 9.6mm cap that
-is 8.6mm. If nothing satisfies both, `key_print_plan()` asserts rather than
-producing halves that silently do not meet.
+| setting | default | for |
+|---|---|---|
+| `stem_tol` | `tolerance("loose")` 0.5 | how tight the cap grips the switch |
+| `stem_style` | `"outemu"` | `"mx"` for a switch with a bare cross stem |
+| `shroud_w/d/h` | collar size | clearance for the raised ring around the stem |
+| `stem_tabs` | `true` | one sacrificial layer holding the stem to the plate |
 
-`splice.py` only works because these profiles set `use_relative_e_distances`;
-with absolute E the two files' extruder positions would not agree. It refuses
-to splice if the lower half's actual top Z does not match the requested shift,
-if either file lacks `M83`, or if either lacks the expected two `;TYPE:Custom`
-blocks.
+The tabs must be trimmed out before a switch will seat. They sit exactly where
+the collar lands; without them the stem lifts off the bed.
 
-## Measured
+## Shape
 
-Single 1u cap, one layer height throughout:
+Heights are the front and back edges of the top face — measure a real cap:
 
-    0.28mm   35 layers    9m 08s
-    0.20mm   48 layers   15m 48s
-    0.12mm   79 layers   21m 11s
-    0.10mm   95 layers   25m 13s
+    key_rows = [
+      //     front  back  y-shift
+      ["uni",  9.6, 10.9,  0.0],
+    ];
 
-Split 0.28/0.10 at 8.6mm: 41 layers, **11m 04s** — the top 1mm and the whole
-legend still at 0.10mm.
+| setting | default | for |
+|---|---|---|
+| `key_units` | 1 | width: 1.25, 1.5, 2.25 … |
+| `key_dish` | `"flat"` | `"cyl"` / `"sph"` for a scooped top. Artwork needs flat |
+| `key_wall` / `key_roof` | 1.4 / 1.2 | shell thickness |
+| `key_top_inset` | 2.6 | how far the top face pulls in from the base |
 
-## Slicing without the split
+## Speed vs finish
 
-    prusa-slicer --export-gcode --load prusa/keycap-fast.ini -o esc.gcode esc.stl
-    ./keycap_gcode.py esc.gcode --slow-at 39 --change-at 47
+The cap is sliced in two: coarse below the split, fine above.
 
-Any config key works as a flag and overrides the profile. `keycap_gcode.py`
-handles both Cura's `;LAYER:n` and PrusaSlicer's `;LAYER_CHANGE` markers.
+| setting | default | for |
+|---|---|---|
+| `layer_h_fast` | 0.28 | the bulk of the cap |
+| `layer_h_fine` | 0.10 | the top face and artwork |
+| `split_coarse_layers` | 0 | coarse layers allowed on the raked top face |
+
+A raked face terraces by `layer_height / tan(rake)`. At 5.7° that is **10x the
+layer height**, so a coarse layer leaves a 2.8mm step and a fine one 1.0mm.
+Keep `split_coarse_layers` at 0. Drop `layer_h_fine` to 0.05 to halve the
+terraces, at roughly +10 minutes on a plate of three.
+
+Changing either layer height means regenerating the profiles:
+
+    python3 prusa/build_profile.py
+
+## Two colours
+
+    ./prusa/build_key.py byte --pause m0
+
+`m0` works on stock Marlin. `m600` is cleaner but needs firmware built with
+`ADVANCED_PAUSE_FEATURE` — this printer ignores it silently. `m25` is for
+OctoPrint.
+
+The change goes where the plan says. On a stamp that is the engraving floor, so
+the raised surface takes the new colour and the sunk detail keeps the old.
+Mixing keys that want it at different heights on one plate is refused with a
+warning — only one change fits in a file.
+
+## Artwork from an image
+
+    ./art/stamp.py icon.png --name foo --largest-only    # outline + engraving
+    ./art/heightmap.py icon.png -o art/foo.png          # smooth relief
+    ./art/icons.py                                       # the drawn terminal/calendar
+
+Each prints the `key_stamp()` / `key_heightmap()` call to paste into
+`key_art()`. Needs a transparent PNG. See `art/README.md` for the options.
+
+## Post-processing gcode from elsewhere
+
+    ./keycap_gcode.py out.gcode --slow-at 39 --speed 40 --change-at 45
+
+Inserts speed changes and pauses into gcode from any slicer. Layer numbers are
+the zero-based `;LAYER:` index.

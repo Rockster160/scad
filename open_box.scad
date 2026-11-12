@@ -2,7 +2,8 @@ include <support/vars.scad>
 include <support/in_to_mm.scad>
 include <support/roundedcube.scad>
 
-wall = wall_size("thin");
+wall = wall_size("paper");
+tol = 1.5; // Add 1.5mm to the edges of cards
 
 doround=!$preview;
 // doround=false;
@@ -64,4 +65,11 @@ module outer_box_in_inches(w_in, d_in, h_in) {
 // # square([tray_width, tray_length]);
 
 // card_box(57, 87.5, 30 + 10); // Sequence Deck
-card_box(57, 87.5, 39); // WyrmSpan Deck (Half)
+// card_box(57, 87.5, 39); // WyrmSpan Deck (Half)
+
+// All of the above did NOT have the `tol` built in.
+
+// 52.1 45.7 19.4 - achievements
+// card_box(52.5, 46, 20 + 5); // WyrmSpan Achievements
+// 57 57 27 - caves
+// card_box(57, 57, 27 + 12); // WyrmSpan Caves

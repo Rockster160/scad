@@ -61,7 +61,7 @@ def main():
     # anything argparse did not claim goes to both slices, e.g. --brim-width 4
     args.slicer_args = [a for a in extra if a != "--"]
 
-    stem = "-".join(args.key)
+    stem = "keycap-" + "-".join(args.key)
     out = args.output or os.path.join(REPO, f"{stem}.gcode")
     tmp = [f"/tmp/{stem}_{s}" for s in
            ("lower.stl", "upper.stl", "lower.gcode", "upper.gcode")]

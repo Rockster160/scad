@@ -5,6 +5,7 @@ include <support/vars.scad>
 desired_width = in_to_mm(2.5);
 height = in_to_mm(0.65);
 wall = wall_size("paper") * 2; // wall_size("thin");
+base_thickness = 1.2; // vase mode: wall is one pass, so the floor needs its own thickness
 corner_radius = 8;
 top_width = desired_width + 13;
 
@@ -16,7 +17,7 @@ scale_to(starting_width, desired_width, [1, 1, 1]) tray(
   base_x = starting_width, // body X at base
   base_y = starting_width, // body Y at base
   wall_h = height,         // wall height
-  base_t = wall,     // floor thickness
+  base_t = base_thickness, // floor thickness
   wall_t = wall,     // wall thickness
   body_fillet = corner_radius, // body corner radius
   sp_width = 25,       // spout width at base (unrotated)

@@ -66,25 +66,41 @@ COMMON = {
     "retract_speed":             "45",
     # relative E makes the gcode far easier to post-process
     "use_relative_e_distances":  "1",
-    # No brim: it never reached the stem islands in the middle of the cavity.
-    # keycap.scad puts one sacrificial layer there instead, which is in the
-    # geometry and so cannot silently not happen. See stem_tabs.
     "brim_type":                 "outer_only",
     "brim_width":                "0",
-    # keycaps are small; keep the layer time up so the top does not slump
+    # keep the layer time up on small parts so the top does not slump
     "slowdown_below_layer_time": "10",
     "min_print_speed":           "10",
 }
 
-# The two profiles differ only in resolution. Speeds come from your Cura
-# HighSpeed profile: print 80, wall 60, top/bottom 45, first layer 40.
-FAST = dict(COMMON, **{
+# Speeds from the Cura HighSpeed profile: print 80, wall 60, top/bottom 45,
+# first layer 40. Shared by everything.
+SPEEDS = {
     "perimeter_speed":           "60",
     "external_perimeter_speed":  "40",
     "infill_speed":              "80",
     "solid_infill_speed":        "60",
     "top_solid_infill_speed":    "45",
     "first_layer_speed":         "40",
+}
+
+# General-purpose: anything that is not a keycap. No skirt -- START_GCODE
+# already draws two full-length prime lines up the left of the bed, so a skirt
+# only adds a loop to cut off a part that asked for no brim. Put it back for one
+# print with --skirts 1. Ordinary infill, supports available but off.
+GENERAL = dict(COMMON, **SPEEDS, **{
+    "skirts":                    "0",
+    "skirt_distance":            "3",
+    "fill_density":              "15%",
+    "support_material":          "0",
+})
+
+# The two profiles differ only in resolution. Speeds come from your Cura
+# HighSpeed profile: print 80, wall 60, top/bottom 45, first layer 40.
+# Keycaps: no skirt (nothing needs priming), light infill, and no brim -- the
+# stem is held down by sacrificial tabs in the geometry instead. See stem_tabs.
+FAST = dict(COMMON, **SPEEDS, **{
+    "skirts":                    "0",
     "fill_density":              "10%",
 })
 
@@ -142,7 +158,18 @@ def build(name, print_preset, overrides, layer_height):
     print(f"wrote {path}  ({len(cfg)} settings, layer_height={layer_height})")
 
 
+# General profiles, named by layer height. prusa/slice.py takes these by name.
+GENERAL_PROFILES = [
+    ("draft",  "0.28 mm SUPERDRAFT (0.4 mm nozzle) @CREALITY", "0.28"),
+    ("normal", "0.20 mm NORMAL (0.4 mm nozzle) @CREALITY",     "0.20"),
+    ("fine",   "0.12 mm DETAIL (0.4 mm nozzle) @CREALITY",     "0.12"),
+    ("ultra",  "0.10 mm HIGHDETAIL (0.4 mm nozzle) @CREALITY", "0.10"),
+]
+
 if __name__ == "__main__":
+    for name, preset, lh in GENERAL_PROFILES:
+        build(f"ender3-{name}.ini", preset, GENERAL, lh)
+
     build("keycap-fast.ini", "0.28 mm SUPERDRAFT (0.4 mm nozzle) @CREALITY", FAST, "0.28")
     build("keycap-fine.ini", "0.10 mm HIGHDETAIL (0.4 mm nozzle) @CREALITY", FINE, "0.10")
     build("keycap-upper.ini", "0.10 mm HIGHDETAIL (0.4 mm nozzle) @CREALITY", UPPER, "0.10")

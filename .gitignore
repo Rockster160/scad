@@ -4,3 +4,4 @@ Parametric Can Dispenser - 2819151
 .DS_Store
 stls/*
 **/.DS_Store
+__pycache__/

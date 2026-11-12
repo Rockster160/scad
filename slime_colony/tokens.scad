@@ -32,7 +32,8 @@ floor_t   = 1.4;
 lid_t     = 1.4;   // closed face of the lid
 lid_skirt = 6;     // depth the lid drops over the tray (travel retention)
 corner_r  = 2;
-finger_r  = 5;     // half-circle finger notch cut into outer wall
+finger_r  = 5;     // half-width of the finger slot in the long walls
+slot_dip  = 4;     // how far the slot's rounded floor bite reaches in
 
 // Layout — 4 players → 1×4 row (one well per player, in a strip).
 // For a more compact square footprint, swap to cols=2, rows=2.
@@ -47,6 +48,8 @@ inner_l = rows * (2 * well_r) + (rows - 1) * divider;
 outer_w = inner_w + 2 * wall;
 outer_l = inner_l + 2 * wall;
 tray_h  = floor_t + well_h;
+// The tray is pulled in on Y so the wells break through the long walls.
+tray_l  = outer_l - 2 * (wall + 1);
 
 /* ============ HELPERS ============ */
 
@@ -55,20 +58,21 @@ module rounded_block(w, l, h, r = 2) {
     translate([x, y, 0]) cylinder(r = r, h = h, $fn = 32);
 }
 
-module finger_notch_y(x, dir) {
-  edge_y = (dir > 0) ? outer_l - 2*(wall + 1 - 0.1) : wall + 0.3;
-  translate([x, edge_y, 0])
-    rotate([90, 0, 0])
-    linear_extrude(height = wall + 0.4)
-        translate([-finger_r, -0.1])
-          square([2 * finger_r, tray_h - floor_t + 0.1]);
+// Finger slot at a long wall, straight-sided through the wall and the
+// floor, ending in a rounded bite into the well floor so a fingertip can
+// get under the bottom token. dir = +1 for +Y wall, -1 for -Y wall.
+module finger_slot_y(x, dir) {
+  edge_y = (dir > 0) ? tray_l : 0;
+  translate([x, edge_y, -0.1])
+    scale([1, slot_dip / finger_r, 1])
+    cylinder(r = finger_r, h = tray_h + 0.2, $fn = 64);
 }
 
 /* ============ PARTS ============ */
 
 module tokens_tray() {
   difference() {
-    rounded_block(outer_w, outer_l - (2*(wall + 1)), tray_h, r = corner_r);
+    rounded_block(outer_w, tray_l, tray_h, r = corner_r);
 
     // Cylindrical wells, one per player.
     for (i = [0 : cols - 1], j = [0 : rows - 1]) {
@@ -78,30 +82,36 @@ module tokens_tray() {
         cylinder(r = well_r, h = well_h + 0.1, $fn = 96);
     }
 
-    // Finger notches on the two long outer walls, one per column.
+    // Finger slots on the two long outer walls, one per column.
     for (i = [0 : cols - 1]) {
       cx = wall + well_r + i * (2 * well_r + divider);
-      finger_notch_y(cx, +1);
-      finger_notch_y(cx, -1);
+      finger_slot_y(cx, +1);
+      finger_slot_y(cx, -1);
     }
   }
 }
 
 module tokens_lid() {
   lid_outer_w = outer_w + 2 * (wall + lid_tol);
-  lid_outer_l = outer_l + 2 * (wall + lid_tol);
+  lid_outer_l = tray_l + 2 * (wall + lid_tol);
   lid_h       = lid_t + lid_skirt;
   difference() {
     rounded_block(lid_outer_w, lid_outer_l, lid_h, r = corner_r + 1);
     translate([wall, wall, lid_t])
-      rounded_block(outer_w + 2 * lid_tol, outer_l + 2 * lid_tol,
+      rounded_block(outer_w + 2 * lid_tol, tray_l + 2 * lid_tol,
                     lid_skirt + 0.1, r = corner_r + 0.5);
   }
 }
 
 /* ============ RENDER ============ */
 
-part = "tray";   // "tray" or "lid"
+// Both print open side up, the lid on its flat top, so neither needs
+// support. "both" lays the lid beside the tray along the tray's short
+// side to keep the pair compact on the bed.
+part = "both";   // "both", "tray" or "lid"
+gap  = 5;
 
-if      (part == "tray") tokens_tray();
-else if (part == "lid")  tokens_lid();
+if (part == "tray" || part == "both") tokens_tray();
+if (part == "lid")                    tokens_lid();
+if (part == "both")
+  translate([0, tray_l + gap, 0]) tokens_lid();
