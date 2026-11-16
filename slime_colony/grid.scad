@@ -27,7 +27,7 @@ module rounded_block(w, l, h, r = 2) {
 // Lids for trays that sit loose rather than filling a cell. The tray is
 // cut down by lid_t so tray plus seated lid still fits one grid layer.
 lid_tol   = 0.4;   // skirt clearance over the tray exterior
-lid_t     = 1.8;
+lid_t     = wall;
 lid_skirt = 8;     // deep skirt for travel grip
 lidded_h  = box_h - lid_t;
 

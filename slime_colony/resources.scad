@@ -40,7 +40,7 @@ slope_angle = 45;
 wall      = 1.2;
 divider   = 1.2;
 floor_t   = 1.4;
-lid_t     = 1.4;
+lid_t     = wall;
 lid_skirt = 6;
 corner_r  = 2;
 

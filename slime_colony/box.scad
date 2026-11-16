@@ -42,16 +42,16 @@ storage_w  = box_w - mats_w;     // 130.175
 // Tray height = floor + content + tol. Lid stack-height delta = lid_t
 // (the lid skirt slides over the tray exterior; only the closed face
 // adds vertical space above the tray rim).
-tok_w = 112;    tok_l = 29.5;   tok_h = 32.4;   tok_lid_t = 1.4;
-til_w = 237.7;  til_l = 159.2;  til_h = 31.44;  til_lid_t = 1.8;
-crd_w = 88.4;   crd_l = 67.2;   crd_h = 17.9;   crd_lid_t = 1.4;
-res_w = 124.25; res_l = 68;     res_h = 17.3;   res_lid_t = 1.4;
+tok_w = 112;    tok_l = 29.5;   tok_h = 32.4;   tok_lid_t = 1.2;
+til_w = 237.7;  til_l = 159.2;  til_h = 31.44;  til_lid_t = 1.2;
+crd_w = 88.4;   crd_l = 67.2;   crd_h = 17.9;   crd_lid_t = 1.2;
+res_w = 124.25; res_l = 68;     res_h = 17.3;   res_lid_t = 1.2;
 
 // Stack-heights (tray + lid). What the next item in a stack rides on.
-tok_total = tok_h + tok_lid_t;   // 33.8
-til_total = til_h + til_lid_t;   // 33.24
-crd_total = crd_h + crd_lid_t;   // 19.3
-res_total = res_h + res_lid_t;   // 18.7
+tok_total = tok_h + tok_lid_t;   // 33.6
+til_total = til_h + til_lid_t;   // 32.64
+crd_total = crd_h + crd_lid_t;   // 19.1
+res_total = res_h + res_lid_t;   // 18.5
 
 /* ============ PLACEMENT ============ */
 // Tile tray corner-aligned at the origin. Its 237.7 × 159.2 footprint
@@ -81,16 +81,16 @@ res_z = 0;
 
 // Cards stacked on the resources lid. Cards footprint 88.4 × 67.2 is
 // fully supported by the resources lid below (124.25 × 68). Z starts
-// at res_total = 18.7 so the cards floor sits on the resources lid,
+// at res_total = 18.5 so the cards floor sits on the resources lid,
 // not the resources rim.
 crd_x = storage_x0;
 crd_y = res_y;
-crd_z = res_total;             // 18.7
+crd_z = res_total;             // 18.5
 
 // Stack-height sanity:
-//   resources + cards = 18.7 + 19.3 = 38.0 mm   ≤ 47.6 ✓
-//   tokens alone     = 33.8 mm                  ≤ 47.6 ✓
-//   tile tray + lid  = 33.24 mm                 ≤ 47.6 ✓
+//   resources + cards = 18.5 + 19.1 = 37.6 mm   ≤ 47.6 ✓
+//   tokens alone     = 33.6 mm                  ≤ 47.6 ✓
+//   tile tray + lid  = 32.64 mm                 ≤ 47.6 ✓
 
 // Slime box footnote: the slime container (120 × 172 × 33) does not
 // share floor with the corner-aligned tile tray — every floor position
