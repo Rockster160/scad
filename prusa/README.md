@@ -64,7 +64,7 @@ cut off a part that asked for nothing.
 | adhesion | flag | what it does |
 |---|---|---|
 | `none` | — | the part, and nothing else |
-| `raft` | `--raft-layers 3` | three layers underneath, the part lifted 0.1mm off them |
+| `raft` | `--raft-layers 3` | three layers underneath, the part lifted 0.2mm off them |
 | `skirt` | `--skirts 1` | one loop, 3mm out, two layers tall. Touches nothing |
 | `brim` | `--brim-width 5` | 5mm collar fused to the first layer. Holds warpers down |
 

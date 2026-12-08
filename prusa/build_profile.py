@@ -93,6 +93,10 @@ GENERAL = dict(COMMON, **SPEEDS, **{
     "skirt_distance":            "3",
     "fill_density":              "15%",
     "support_material":          "0",
+    # PrusaSlicer's own 1.5mm leaves a raft barely wider than the part
+    "raft_expansion":            "5",
+    # A full layer's gap off the raft. PrusaSlicer's own 0.1mm welds PLA to it.
+    "raft_contact_distance":     "0.2",
 })
 
 # The two profiles differ only in resolution. Speeds come from your Cura
